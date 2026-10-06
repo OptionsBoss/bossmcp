@@ -2,7 +2,9 @@
 // that acts as an MCP gatekeeper between an AI client and the option
 // venues BOSS already reads (see PROMPT.md). It serves BOSS's own content
 // read-only, and the user's venue accounts (credentials in the OS
-// keychain) behind a consent gate; venue trading tools come in phase 4.
+// keychain) and Deribit orders behind a consent gate. Every piece of
+// content and every preview quote comes from the published BOSS site's
+// API (-site-url, trumae.tech by default); BOSSMCP needs no Redis.
 //
 // It has two modes:
 //
@@ -25,16 +27,19 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"syscall"
 	"time"
 
-	"github.com/trumae/goboss/internal/i18n"
+	"github.com/trumae/goboss/internal/api"
 
 	"github.com/trumae/goboss/bossmcp/cmd/bossmcp/ui"
 	"github.com/trumae/goboss/bossmcp/internal/mcp"
 	"github.com/trumae/goboss/bossmcp/internal/notify"
 	"github.com/trumae/goboss/bossmcp/internal/secrets"
+	"github.com/trumae/goboss/bossmcp/internal/site"
 	"github.com/trumae/goboss/bossmcp/internal/sys"
+	"github.com/trumae/goboss/bossmcp/internal/venue"
 )
 
 const version = "0.1.0-dev"
@@ -55,13 +60,12 @@ func main() {
 	fs := flag.NewFlagSet("bossmcp "+cmd, flag.ExitOnError)
 	logLevel := fs.String("log-level", "info", "log level: debug, info, warn or error")
 	socket := fs.String("socket", "", "daemon socket path (default $XDG_RUNTIME_DIR/bossmcp/mcp.sock)")
-	var (
-		langFlag       *string
-		consentTimeout *time.Duration
-	)
+	var o daemonOpts
 	if cmd == "daemon" {
-		langFlag = fs.String("lang", "en", "default content language for MCP answers: en, es or pt")
-		consentTimeout = fs.Duration("consent-timeout", mcp.DefaultConsentTimeout, "how long a consent prompt waits for an answer before it counts as a no")
+		fs.StringVar(&o.lang, "lang", "en", "default content language for MCP answers: en, es or pt")
+		fs.DurationVar(&o.consentTimeout, "consent-timeout", mcp.DefaultConsentTimeout, "how long a consent prompt waits for an answer before it counts as a no")
+		fs.StringVar(&o.siteURL, "site-url", site.DefaultURL, "the BOSS site whose /api/v1 serves every piece of content and the quotes behind order previews")
+		fs.BoolVar(&o.allowMainnet, "allow-mainnet-orders", false, "let order tools act on mainnet accounts (off: orders only go to testnet accounts; reads work on both)")
 	}
 	fs.Parse(args)
 
@@ -90,12 +94,11 @@ func main() {
 	if cmd == "bridge" {
 		err = mcp.Bridge(ctx, path, os.Stdin, os.Stdout)
 	} else {
-		lang, ok := i18n.Parse(*langFlag)
-		if !ok {
-			fmt.Fprintf(os.Stderr, "invalid -lang %q: use en, es or pt\n", *langFlag)
+		if !slices.Contains(api.Langs, o.lang) {
+			fmt.Fprintf(os.Stderr, "invalid -lang %q: use en, es or pt\n", o.lang)
 			os.Exit(2)
 		}
-		err = runDaemon(ctx, stop, path, lang, *consentTimeout)
+		err = runDaemon(ctx, stop, path, o)
 	}
 	if err != nil {
 		slog.Error("bossmcp exiting", "mode", cmd, "err", err)
@@ -103,7 +106,15 @@ func main() {
 	}
 }
 
-func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, lang i18n.Lang, consentTimeout time.Duration) error {
+type daemonOpts struct {
+	lang           string
+	consentTimeout time.Duration
+	siteURL        string
+	allowMainnet   bool
+}
+
+func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, o daemonOpts) error {
+	lang := o.lang
 	icons, err := trayIcons()
 	if err != nil {
 		return err
@@ -135,7 +146,16 @@ func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, lang
 			slog.Warn("notification server shows no buttons; consent will use a BOSSMCP window")
 		}
 	}
-	consent := &mcp.Consent{Notifier: notifier, Window: windows.AskConsent, Timeout: consentTimeout}
+	consent := &mcp.Consent{Notifier: notifier, Window: windows.AskConsent, Timeout: o.consentTimeout}
+	if o.allowMainnet {
+		slog.Warn("orders on MAINNET accounts are enabled (-allow-mainnet-orders)")
+	}
+	boss := site.New(o.siteURL)
+	trading := &mcp.Trading{
+		Quotes:             boss,
+		AllowMainnetOrders: o.allowMainnet,
+		NewClient:          venue.NewClient,
+	}
 
 	ln, err := mcp.Listen(socket)
 	if err != nil {
@@ -144,12 +164,12 @@ func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, lang
 	// Remove the socket on the way out, so the next start (or a bridge)
 	// never mistakes a dead file for a live daemon.
 	defer os.Remove(socket)
-	slog.Info("serving MCP", "socket", socket, "lang", lang, "config", dir)
+	slog.Info("serving MCP", "socket", socket, "lang", lang, "site", o.siteURL, "config", dir)
 
 	served := make(chan error, 1)
 	go func() {
 		served <- mcp.Serve(ctx, mcp.NewServer(mcp.Config{
-			Version: version, Lang: lang, Accounts: accounts, Consent: consent, Audit: audit,
+			Version: version, Lang: lang, Site: boss, Accounts: accounts, Consent: consent, Trading: trading, Audit: audit,
 		}), ln)
 	}()
 

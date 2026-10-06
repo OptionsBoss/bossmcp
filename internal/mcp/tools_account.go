@@ -75,7 +75,7 @@ func addAccountTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, a
 			return nil, out, nil
 		}
 
-		d, id := consent.Ask(ctx, "BOSSMCP: trocar conta padrão", setDefaultBody(acc))
+		d, id := consent.Ask(ctx, Prompt{Title: "BOSSMCP: trocar conta padrão", Body: setDefaultBody(acc)})
 		recordConsent(ctx, d, id)
 		if d != DecisionApproved {
 			return nil, setDefaultOut{}, decisionError(d)

@@ -15,9 +15,8 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trumae/goboss/internal/i18n"
-
 	"github.com/trumae/goboss/bossmcp/internal/secrets"
+	"github.com/trumae/goboss/bossmcp/internal/site"
 )
 
 const instructions = `BOSSMCP exposes the content of BOSS (trumae.tech), a reference site for
@@ -29,21 +28,30 @@ explain terms. Every tool takes an optional lang (en, es, pt). The content
 is educational, not investment advice.
 
 account_list_accounts shows the one account per venue BOSSMCP acts
-through. Anything that changes state (account_set_default) asks the user
-in a desktop notification first and fails with consent_denied or
+through; venue_get_positions, venue_get_balances and venue_list_orders read
+it. Anything that changes state (account_set_default, venue_place_order,
+venue_cancel_order, venue_amend_order) asks the user in a desktop
+notification first, with a preview, and fails with consent_denied or
 consent_timeout if they don't approve; don't retry a denied action unless
-the user asks you to.`
+the user asks you to. Orders are limit only, in the venue's own units:
+on Deribit an option's amount is in the coin (0.1 = 0.1 BTC) and its
+price in coin (0.0125), not USD. Only Deribit is supported, and orders
+only go to testnet accounts.`
 
 // Config is what NewServer wires the tools to.
 type Config struct {
 	Version string
 	// Lang is the language BOSSMCP answers in when a call doesn't ask
 	// for one.
-	Lang i18n.Lang
+	Lang string
+	// Site is the BOSS site every piece of content comes from.
+	Site *site.Client
 	// Accounts and Consent enable the account_* tools; leaving Accounts
 	// nil serves the consultative tools alone.
 	Accounts *secrets.Store
 	Consent  *Consent
+	// Trading enables the venue_* tools (it needs Accounts and Consent).
+	Trading *Trading
 	// Audit, when set, records every tool call.
 	Audit *Audit
 }
@@ -52,10 +60,13 @@ type Config struct {
 func NewServer(cfg Config) *sdk.Server {
 	s := sdk.NewServer(&sdk.Implementation{Name: "bossmcp", Title: "BOSSMCP", Version: cfg.Version},
 		&sdk.ServerOptions{Instructions: instructions})
-	addConsultTools(s, cfg.Lang, cfg.Audit)
-	addResources(s, cfg.Lang)
+	addConsultTools(s, cfg.Site, cfg.Lang, cfg.Audit)
+	addResources(s, cfg.Site, cfg.Lang)
 	if cfg.Accounts != nil {
 		addAccountTools(s, cfg.Accounts, cfg.Consent, cfg.Audit)
+		if cfg.Trading != nil {
+			addVenueTools(s, cfg.Accounts, cfg.Consent, cfg.Trading, cfg.Audit)
+		}
 	}
 	return s
 }

@@ -7,21 +7,22 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trumae/goboss/internal/i18n"
-	"github.com/trumae/goboss/internal/learn"
-	"github.com/trumae/goboss/internal/strategy"
+	"github.com/trumae/goboss/bossmcp/internal/site"
 )
 
 // Resources (PROMPT.md §5.4) are the same content as the consultative
 // tools, as markdown documents a client can attach or follow links
-// between. The audit log is deliberately absent: PROMPT.md Q4 keeps it
-// out of the AI's reach (the human reads it in BOSSMCP's own UI).
+// between, read from the site's API on demand. Only templates are
+// registered -- a fixed list of concrete resources would have to be
+// fetched at startup, tying the daemon's start to the site being up. The
+// audit log is deliberately absent: PROMPT.md Q4 keeps it out of the AI's
+// reach (the human reads it in BOSSMCP's own UI).
 
 const markdownMIME = "text/markdown"
 
-func addResources(s *sdk.Server, defLang i18n.Lang) {
-	read := func(_ context.Context, req *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
-		return readResource(req.Params.URI, defLang)
+func addResources(s *sdk.Server, src *site.Client, defLang string) {
+	read := func(ctx context.Context, req *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
+		return readResource(ctx, src, req.Params.URI, defLang)
 	}
 	for _, t := range []sdk.ResourceTemplate{
 		{Name: "strategy", URITemplate: "trumae://strategies/{slug}{?lang}", Description: "An option strategy's full reference text."},
@@ -32,22 +33,9 @@ func addResources(s *sdk.Server, defLang i18n.Lang) {
 		t.MIMEType = markdownMIME
 		s.AddResourceTemplate(&t, read)
 	}
-
-	// Concrete entries too, so a client's resource picker can list them
-	// without the AI having to call a tool first; they're in the daemon's
-	// default language, any other one is a ?lang= away.
-	for _, info := range strategy.Strategies {
-		info = strategy.Localized(info, string(defLang))
-		s.AddResource(&sdk.Resource{URI: strategyURI(info.Slug), Name: info.Slug, Title: info.Name, MIMEType: markdownMIME}, read)
-	}
-	for _, a := range learn.Articles {
-		if a.Reviewed {
-			s.AddResource(&sdk.Resource{URI: articleURI(a), Name: articleKey(a), Title: learn.Localized(a, string(defLang)).Title, MIMEType: markdownMIME}, read)
-		}
-	}
 }
 
-func readResource(uri string, defLang i18n.Lang) (*sdk.ReadResourceResult, error) {
+func readResource(ctx context.Context, src *site.Client, uri string, defLang string) (*sdk.ReadResourceResult, error) {
 	u, err := url.Parse(uri)
 	if err != nil || u.Scheme != "trumae" {
 		return nil, sdk.ResourceNotFoundError(uri)
@@ -58,30 +46,35 @@ func readResource(uri string, defLang i18n.Lang) (*sdk.ReadResourceResult, error
 	}
 	path := strings.Trim(u.Path, "/")
 
-	var text string
+	var md string
 	switch u.Host {
 	case "strategies":
-		info, err := lookupStrategy(path, lang)
+		st, err := src.Strategy(ctx, path, lang)
 		if err != nil {
-			return nil, sdk.ResourceNotFoundError(uri)
+			return nil, resourceErr(uri, err)
 		}
-		text = strategyMarkdown(info, lang)
+		md = st.Markdown
 	case "articles", "concepts":
-		// lookupArticle already accepts both a concept key and a
-		// group/slug, and refuses unreviewed articles.
-		a, err := lookupArticle(path)
+		a, err := src.Article(ctx, path, lang)
 		if err != nil {
-			return nil, sdk.ResourceNotFoundError(uri)
+			return nil, resourceErr(uri, err)
 		}
-		text = articleMarkdown(a, lang)
+		md = a.Markdown
 	case "glossary":
-		i, e, err := lookupGlossary(path, lang)
+		g, err := src.Glossary(ctx, path, lang)
 		if err != nil {
-			return nil, sdk.ResourceNotFoundError(uri)
+			return nil, resourceErr(uri, err)
 		}
-		text = glossaryMarkdown(i, e, lang)
+		md = g.Markdown
 	default:
 		return nil, sdk.ResourceNotFoundError(uri)
 	}
-	return &sdk.ReadResourceResult{Contents: []*sdk.ResourceContents{{URI: uri, MIMEType: markdownMIME, Text: text}}}, nil
+	return &sdk.ReadResourceResult{Contents: []*sdk.ResourceContents{{URI: uri, MIMEType: markdownMIME, Text: toURIs(md)}}}, nil
+}
+
+func resourceErr(uri string, err error) error {
+	if site.IsNotFound(err) {
+		return sdk.ResourceNotFoundError(uri)
+	}
+	return siteErr(err)
 }

@@ -1,0 +1,2 @@
+# go build output inside the command directory
+/cmd/bossmcp/bossmcp

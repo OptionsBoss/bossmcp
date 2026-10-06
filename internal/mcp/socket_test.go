@@ -10,8 +10,6 @@ import (
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/trumae/goboss/internal/i18n"
 )
 
 func TestListenRefusesALiveDaemonAndReplacesAStaleSocket(t *testing.T) {
@@ -51,7 +49,9 @@ func TestBridgeToDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	served := make(chan error, 1)
-	go func() { served <- Serve(ctx, NewServer(Config{Version: "test", Lang: i18n.EN}), ln) }()
+	go func() {
+		served <- Serve(ctx, NewServer(Config{Version: "test", Lang: "en", Site: newSite(t, nil)}), ln)
+	}()
 
 	clientToBridge, bridgeIn := io.Pipe()
 	bridgeOut, bridgeToClient := io.Pipe()

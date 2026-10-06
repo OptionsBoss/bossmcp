@@ -15,8 +15,6 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/zalando/go-keyring"
 
-	"github.com/trumae/goboss/internal/i18n"
-
 	"github.com/trumae/goboss/bossmcp/internal/notify"
 	"github.com/trumae/goboss/bossmcp/internal/secrets"
 )
@@ -63,6 +61,11 @@ type accountFixture struct {
 
 func newAccountFixture(t *testing.T, consent *Consent) accountFixture {
 	t.Helper()
+	return newFixture(t, consent, nil)
+}
+
+func newFixture(t *testing.T, consent *Consent, trading *Trading) accountFixture {
+	t.Helper()
 	keyring.MockInit()
 	dir := t.TempDir()
 	st, err := secrets.Open(dir)
@@ -85,7 +88,7 @@ func newAccountFixture(t *testing.T, consent *Consent) accountFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { audit.Close() })
-	cs := connectWith(t, Config{Version: "test", Lang: i18n.EN, Accounts: st, Consent: consent, Audit: audit})
+	cs := connectWith(t, Config{Version: "test", Lang: "en", Site: newSite(t, nil), Accounts: st, Consent: consent, Trading: trading, Audit: audit})
 	return accountFixture{cs: cs, accounts: st, auditLog: logPath}
 }
 

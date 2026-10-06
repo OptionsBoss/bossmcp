@@ -49,9 +49,19 @@ type Consent struct {
 	Timeout  time.Duration
 }
 
-// Ask shows title/body and waits for an answer. It returns the decision
-// and an id that ties the audit entry to this prompt.
-func (c *Consent) Ask(ctx context.Context, title, body string) (Decision, string) {
+// Prompt is one consent question.
+type Prompt struct {
+	Title string
+	Body  string
+	// Details, when set, adds a "Detalhes" button (PROMPT.md Q3: orders
+	// get one, a cancel doesn't): it opens the consent window with this
+	// longer text -- the full preview -- where the answer is then given.
+	Details string
+}
+
+// Ask shows p and waits for an answer. It returns the decision and an id
+// that ties the audit entry to this prompt.
+func (c *Consent) Ask(ctx context.Context, p Prompt) (Decision, string) {
 	id := newConsentID()
 	timeout := c.Timeout
 	if timeout <= 0 {
@@ -60,15 +70,26 @@ func (c *Consent) Ask(ctx context.Context, title, body string) (Decision, string
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	windowText := p.Body
+	if p.Details != "" {
+		windowText = p.Details
+	}
 	if c.Notifier != nil && c.Notifier.SupportsActions() {
-		r, err := c.Notifier.Notify(ctx, notify.Request{
-			Title: title, Body: body, Critical: true,
-			Actions: []notify.Action{{Key: "approve", Label: "Aprovar"}, {Key: "deny", Label: "Rejeitar"}},
-		})
+		actions := []notify.Action{{Key: "approve", Label: "Aprovar"}, {Key: "deny", Label: "Rejeitar"}}
+		if p.Details != "" {
+			// "default" is what most servers invoke on a click on the
+			// notification's body; it means "show me more" too.
+			actions = append(actions, notify.Action{Key: "details", Label: "Detalhes"}, notify.Action{Key: "default", Label: "Detalhes"})
+		}
+		r, err := c.Notifier.Notify(ctx, notify.Request{Title: p.Title, Body: p.Body, Critical: true, Actions: actions})
 		if err == nil {
+			details := r.Outcome == notify.ActionInvoked && (r.Action == "details" || r.Action == "default")
 			switch {
 			case r.Outcome == notify.ActionInvoked && r.Action == "approve":
 				return DecisionApproved, id
+			case details && p.Details != "" && c.Window != nil:
+				// Same deadline: opening the details doesn't buy time.
+				return c.askWindow(ctx, id, p.Title, windowText)
 			case errors.Is(ctx.Err(), context.DeadlineExceeded):
 				return DecisionTimeout, id
 			default:
@@ -80,19 +101,24 @@ func (c *Consent) Ask(ctx context.Context, title, body string) (Decision, string
 		slog.Warn("consent notification failed; trying the consent window", "consent_id", id, "err", err)
 	}
 	if c.Window != nil {
-		ok, err := c.Window(ctx, title, body)
-		switch {
-		case errors.Is(ctx.Err(), context.DeadlineExceeded):
-			return DecisionTimeout, id
-		case err != nil:
-			slog.Warn("consent window failed", "consent_id", id, "err", err)
-		case ok:
-			return DecisionApproved, id
-		default:
-			return DecisionDenied, id
-		}
+		return c.askWindow(ctx, id, p.Title, windowText)
 	}
 	return DecisionUnavailable, id
+}
+
+func (c *Consent) askWindow(ctx context.Context, id, title, text string) (Decision, string) {
+	ok, err := c.Window(ctx, title, text)
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return DecisionTimeout, id
+	case err != nil:
+		slog.Warn("consent window failed", "consent_id", id, "err", err)
+		return DecisionUnavailable, id
+	case ok:
+		return DecisionApproved, id
+	default:
+		return DecisionDenied, id
+	}
 }
 
 // decisionError is the tool error for every decision that isn't approval.

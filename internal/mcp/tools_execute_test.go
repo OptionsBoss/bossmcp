@@ -1,0 +1,289 @@
+package mcp
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/trumae/goboss/internal/domain"
+	"github.com/trumae/goboss/internal/pool"
+
+	"github.com/trumae/goboss/bossmcp/internal/notify"
+	"github.com/trumae/goboss/bossmcp/internal/secrets"
+	"github.com/trumae/goboss/bossmcp/internal/venue"
+)
+
+// fakeClient stands in for an authenticated venue and records every
+// state-changing call, so tests can prove nothing reaches the venue
+// without approval.
+type fakeClient struct {
+	mu        sync.Mutex
+	placed    []venue.OrderRequest
+	cancelled []string
+	amended   []venue.AmendRequest
+	current   venue.Order
+	err       error
+}
+
+func (f *fakeClient) PlaceOrder(_ context.Context, r venue.OrderRequest) (venue.Order, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return venue.Order{}, f.err
+	}
+	f.placed = append(f.placed, r)
+	return venue.Order{ID: "1", Instrument: r.Instrument, Side: string(r.Side), State: "open", Price: r.Price, Amount: r.Amount, Label: r.Label}, nil
+}
+func (f *fakeClient) CancelOrder(_ context.Context, id string) (venue.Order, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cancelled = append(f.cancelled, id)
+	o := f.current
+	o.State = "cancelled"
+	return o, nil
+}
+func (f *fakeClient) AmendOrder(_ context.Context, r venue.AmendRequest) (venue.Order, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.amended = append(f.amended, r)
+	return f.current, nil
+}
+func (f *fakeClient) GetOrder(_ context.Context, id string) (venue.Order, error) {
+	if id != f.current.ID {
+		return venue.Order{}, &venue.Error{Venue: "deribit", Code: "10004", Message: "order_not_found"}
+	}
+	return f.current, nil
+}
+func (f *fakeClient) OpenOrders(context.Context) ([]venue.Order, error) {
+	return []venue.Order{f.current}, nil
+}
+func (f *fakeClient) Positions(context.Context) ([]venue.Position, error) {
+	return []venue.Position{{Instrument: inst, Size: 0.5}}, nil
+}
+func (f *fakeClient) Balances(context.Context) ([]venue.Balance, error) {
+	return []venue.Balance{{Currency: "BTC", Equity: 10}}, nil
+}
+func (f *fakeClient) PriceUnit(string) string { return "BTC" }
+
+const inst = "BTC-27JUN25-100000-C"
+
+type tradingFixture struct {
+	accountFixture
+	client   *fakeClient
+	notifier *fakeNotifier
+	trading  *Trading
+	builds   int
+}
+
+func newTradingFixture(t *testing.T, answer notify.Result, window ...WindowPrompt) *tradingFixture {
+	t.Helper()
+	tf := &tradingFixture{
+		client:   &fakeClient{current: venue.Order{ID: "77", Instrument: inst, Side: "buy", State: "open", Price: 0.0125, Amount: 0.5}},
+		notifier: &fakeNotifier{actions: true, answer: answer},
+	}
+	tf.trading = &Trading{NewClient: func(v string, n secrets.Network, c secrets.Credential) (venue.Client, error) {
+		tf.builds++
+		if c.APIKey != keySentinel {
+			t.Errorf("client built without the keychain credential")
+		}
+		if v != "deribit" {
+			return nil, venue.ErrUnsupported
+		}
+		return tf.client, nil
+	}}
+	consent := &Consent{Notifier: tf.notifier}
+	if len(window) > 0 {
+		consent.Window = window[0]
+	}
+	tf.accountFixture = newFixture(t, consent, tf.trading)
+	return tf
+}
+
+var buyArgs = map[string]any{"venue": "deribit", "instrument": inst, "side": "buy", "amount": 0.5, "price": 0.0125}
+
+func TestPlaceOrderApproved(t *testing.T) {
+	f := newTradingFixture(t, approve)
+	var out orderOut
+	call(t, f.cs, "venue_place_order", buyArgs, &out)
+	if len(f.client.placed) != 1 {
+		t.Fatalf("placed %d orders", len(f.client.placed))
+	}
+	r := f.client.placed[0]
+	if r.Instrument != inst || r.Side != venue.Buy || r.Amount != 0.5 || r.Price != 0.0125 || r.PostOnly {
+		t.Fatalf("sent %+v", r)
+	}
+	e := f.entries(t)
+	last := e[len(e)-1]
+	if last.Decision != DecisionApproved || r.Label != "bossmcp-"+last.ConsentID {
+		t.Fatalf("label %q not tied to audit consent id %q", r.Label, last.ConsentID)
+	}
+	if out.Account.AccountName != "main" || out.Preview == nil || out.Preview.Market != nil {
+		t.Fatalf("out = %+v (testnet order must carry a preview without market data)", out)
+	}
+	asked := f.notifier.asked[0]
+	if !strings.Contains(asked.Title, "COMPRA") || !strings.Contains(asked.Body, "0.0125 BTC") ||
+		!strings.Contains(asked.Body, "testnet") || !hasAction(asked, "details") {
+		t.Fatalf("prompt = %+v", asked)
+	}
+}
+
+func hasAction(r notify.Request, key string) bool {
+	for _, a := range r.Actions {
+		if a.Key == key {
+			return true
+		}
+	}
+	return false
+}
+
+func TestPlaceOrderNotApprovedSendsNothing(t *testing.T) {
+	for _, answer := range []notify.Result{deny, {Outcome: notify.Dismissed}} {
+		f := newTradingFixture(t, answer)
+		if code := callErr(t, f.cs, "venue_place_order", buyArgs); code != CodeConsentDenied {
+			t.Fatalf("code %q", code)
+		}
+		if len(f.client.placed) != 0 {
+			t.Fatal("order sent without approval")
+		}
+	}
+}
+
+func TestPlaceOrderValidationAsksNobody(t *testing.T) {
+	f := newTradingFixture(t, approve)
+	bad := []map[string]any{
+		{"venue": "deribit", "instrument": inst, "side": "buy", "amount": 0.5, "price": 0.0125, "order_type": "market"},
+		{"venue": "deribit", "instrument": inst, "side": "long", "amount": 0.5, "price": 0.0125},
+		{"venue": "deribit", "instrument": inst, "side": "buy", "amount": 0, "price": 0.0125},
+		{"venue": "deribit", "instrument": inst, "side": "buy", "amount": 0.5, "price": -1},
+		{"venue": "deribit", "instrument": inst, "side": "buy", "amount": 0.5, "price": 0.0125, "time_in_force": "forever"},
+		{"venue": "deribit", "instrument": "BTC 27JUN", "side": "buy", "amount": 0.5, "price": 0.0125},
+	}
+	for _, args := range bad {
+		if code := callErr(t, f.cs, "venue_place_order", args); code != CodeInvalidArgument {
+			t.Errorf("%v: code %q", args, code)
+		}
+	}
+	if len(f.notifier.asked) != 0 || f.builds != 0 {
+		t.Fatalf("invalid orders reached consent (%d) or the keychain (%d)", len(f.notifier.asked), f.builds)
+	}
+}
+
+// PROMPT.md §0: orders only on testnet accounts until each adapter has
+// been validated live; reads work on mainnet.
+func TestMainnetOrdersDisabledReadsAllowed(t *testing.T) {
+	f := newTradingFixture(t, approve)
+	if err := f.accounts.SetDefault("deribit", "hedge"); err != nil {
+		t.Fatal(err)
+	}
+	for tool, args := range map[string]map[string]any{
+		"venue_place_order":  buyArgs,
+		"venue_cancel_order": {"venue": "deribit", "order_id": "77"},
+		"venue_amend_order":  {"venue": "deribit", "order_id": "77", "price": 0.013},
+	} {
+		if code := callErr(t, f.cs, tool, args); code != CodeMainnetDisabled {
+			t.Errorf("%s on mainnet: code %q", tool, code)
+		}
+	}
+	if len(f.notifier.asked) != 0 || f.builds != 0 {
+		t.Fatal("mainnet mutation got as far as consent or the keychain")
+	}
+	var pos positionsOut
+	call(t, f.cs, "venue_get_positions", map[string]any{"venue": "deribit"}, &pos)
+	if pos.Account.Network != "mainnet" || len(pos.Positions) != 1 {
+		t.Fatalf("mainnet read = %+v", pos)
+	}
+}
+
+// With mainnet allowed and BOSS's book available, the preview reaches the
+// notification: same fixture numbers as venue's hand-computed test
+// (buy 0.5 through a 0.0130 ask at $100k: premium $650 + fee $15).
+func TestMainnetPreviewInPrompt(t *testing.T) {
+	f := newTradingFixture(t, approve)
+	f.accounts.SetDefault("deribit", "hedge")
+	f.trading.AllowMainnetOrders = true
+	p := pool.New()
+	now := time.Now()
+	p.Ingest(&domain.OptionQuote{
+		Exchange: "deribit", Currency: "BTC", Instrument: inst, Right: domain.Call, Strike: 100000,
+		Expiry: now.Add(720 * time.Hour), Bid: 1200, Ask: 1300, Cost: 1250, BidSize: 5, AskSize: 3,
+		Underlying: 100000, UpdatedAt: now,
+	})
+	f.trading.Quotes = newSite(t, p)
+	args := map[string]any{"venue": "deribit", "instrument": inst, "side": "buy", "amount": 0.5, "price": 0.014}
+	var out orderOut
+	call(t, f.cs, "venue_place_order", args, &out)
+	asked := f.notifier.asked[0]
+	if !strings.Contains(asked.Title, "MAINNET") || !strings.Contains(asked.Body, "$665.00") || !strings.Contains(asked.Body, "executa agora") {
+		t.Fatalf("prompt = %+v", asked)
+	}
+	if out.Preview.Market == nil || out.Preview.Market.TotalUSD != 665 {
+		t.Fatalf("preview = %+v", out.Preview)
+	}
+}
+
+func TestDetailsOpensWindowWithFullPreview(t *testing.T) {
+	var shown string
+	window := func(_ context.Context, _, text string) (bool, error) { shown = text; return true, nil }
+	f := newTradingFixture(t, notify.Result{Outcome: notify.ActionInvoked, Action: "details"}, window)
+	var out orderOut
+	call(t, f.cs, "venue_place_order", buyArgs, &out)
+	if !strings.Contains(shown, "Tipo: limit, good_til_cancelled, post-only não") || len(f.client.placed) != 1 {
+		t.Fatalf("details window text = %q, placed %d", shown, len(f.client.placed))
+	}
+}
+
+func TestCancelAndAmend(t *testing.T) {
+	f := newTradingFixture(t, approve)
+	var out orderOut
+	call(t, f.cs, "venue_cancel_order", map[string]any{"venue": "deribit", "order_id": "77"}, &out)
+	if len(f.client.cancelled) != 1 || out.Order.State != "cancelled" {
+		t.Fatalf("cancel: %+v", f.client.cancelled)
+	}
+	// A cancel gets no Detalhes button (PROMPT.md Q3).
+	if hasAction(f.notifier.asked[0], "details") || !strings.Contains(f.notifier.asked[0].Body, "77") {
+		t.Fatalf("cancel prompt = %+v", f.notifier.asked[0])
+	}
+
+	call(t, f.cs, "venue_amend_order", map[string]any{"venue": "deribit", "order_id": "77", "price": 0.013}, &out)
+	if a := f.client.amended[0]; a.Amount != 0.5 || a.Price != 0.013 {
+		t.Fatalf("amend kept amount? %+v", a)
+	}
+	if code := callErr(t, f.cs, "venue_cancel_order", map[string]any{"venue": "deribit", "order_id": "nope"}); code != CodeVenueError {
+		t.Fatalf("unknown order: %q", code)
+	}
+	if len(f.notifier.asked) != 2 {
+		t.Fatalf("asked %d times; an unknown order must not reach consent", len(f.notifier.asked))
+	}
+}
+
+func TestVenueErrorsAndUnsupported(t *testing.T) {
+	f := newTradingFixture(t, approve)
+	f.client.err = &venue.Error{Venue: "deribit", Code: "10043", Message: "price_wrong_tick"}
+	if code := callErr(t, f.cs, "venue_place_order", buyArgs); code != CodeVenueError {
+		t.Fatalf("venue rejection: %q", code)
+	}
+	if code := callErr(t, f.cs, "venue_get_balances", map[string]any{"venue": "bybit"}); code != CodeVenueUnsupported {
+		t.Fatalf("bybit: %q", code)
+	}
+	if code := callErr(t, f.cs, "venue_get_balances", map[string]any{"venue": "okx"}); code != CodeNoAccount {
+		t.Fatalf("okx without an account: %q", code)
+	}
+}
+
+func TestVenueReadsAreAuditedWithoutConsent(t *testing.T) {
+	f := newTradingFixture(t, approve)
+	var b balancesOut
+	call(t, f.cs, "venue_get_balances", map[string]any{"venue": "deribit"}, &b)
+	var o ordersOut
+	call(t, f.cs, "venue_list_orders", map[string]any{"venue": "deribit"}, &o)
+	if len(f.notifier.asked) != 0 || len(b.Balances) != 1 || len(o.Orders) != 1 {
+		t.Fatalf("reads: asked %d, %+v %+v", len(f.notifier.asked), b, o)
+	}
+	for _, e := range f.entries(t) {
+		if e.Decision != DecisionNA {
+			t.Fatalf("read audited as %+v", e)
+		}
+	}
+}

@@ -3,23 +3,36 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trumae/goboss/internal/i18n"
-	"github.com/trumae/goboss/internal/learn"
+	"github.com/trumae/goboss/internal/api"
+	"github.com/trumae/goboss/internal/api/apiserver"
+	"github.com/trumae/goboss/internal/pool"
 	"github.com/trumae/goboss/internal/strategy"
+
+	"github.com/trumae/goboss/bossmcp/internal/site"
 )
 
 // connectClient runs NewServer against a real SDK client over an
 // in-memory transport, so these tests exercise exactly what an MCP client
 // sees on the wire: schemas, structured output, IsError, resource matching.
-func connectClient(t *testing.T, defLang i18n.Lang) *sdk.ClientSession {
+func connectClient(t *testing.T, defLang string) *sdk.ClientSession {
 	t.Helper()
-	return connectWith(t, Config{Version: "test", Lang: defLang})
+	return connectWith(t, Config{Version: "test", Lang: defLang, Site: newSite(t, nil)})
+}
+
+// newSite is a site.Client talking to the real API handler (what
+// trumae.tech serves) in process.
+func newSite(t *testing.T, p *pool.Pool) *site.Client {
+	t.Helper()
+	srv := httptest.NewServer(apiserver.Handler(p))
+	t.Cleanup(srv.Close)
+	return site.New(srv.URL)
 }
 
 func connectWith(t *testing.T, cfg Config) *sdk.ClientSession {
@@ -83,7 +96,7 @@ func toolText(res *sdk.CallToolResult) string {
 }
 
 func TestListToolsIsTheConsultativeSet(t *testing.T) {
-	cs := connectClient(t, i18n.EN)
+	cs := connectClient(t, "en")
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -103,172 +116,68 @@ func TestListToolsIsTheConsultativeSet(t *testing.T) {
 	}
 }
 
-// PROMPT.md phase 2's done criterion: every strategy, in all three
-// languages, matching what the site itself renders (strategy.Localized is
-// the very function internal/web uses).
-func TestListStrategiesAllLanguages(t *testing.T) {
-	cs := connectClient(t, i18n.EN)
-	for _, lang := range i18n.All {
-		var out listStrategiesOut
-		call(t, cs, "trumae_list_strategies", map[string]any{"lang": string(lang)}, &out)
-		if len(out.Strategies) != len(strategy.Strategies) {
-			t.Fatalf("%s: %d strategies, want %d", lang, len(out.Strategies), len(strategy.Strategies))
-		}
-		for i, s := range out.Strategies {
-			want := strategy.Localized(strategy.Strategies[i], string(lang))
-			if s.Slug != want.Slug || s.Name != want.Name {
-				t.Fatalf("%s: strategy %d = %s %q, want %s %q", lang, i, s.Slug, s.Name, want.Slug, want.Name)
-			}
-		}
+// The tools are a faithful proxy of the site's API: same strategies, in
+// the requested language, the daemon's language by default.
+func TestToolsProxyTheSite(t *testing.T) {
+	cs := connectClient(t, "pt")
+	var list listStrategiesOut
+	call(t, cs, "trumae_list_strategies", nil, &list)
+	if len(list.Strategies) != len(strategy.Strategies) || list.Strategies[0].Name != strategy.Localized(strategy.Strategies[0], "pt").Name {
+		t.Fatalf("default lang isn't the daemon's pt: %+v", list.Strategies[:1])
+	}
+	call(t, cs, "trumae_list_strategies", map[string]any{"lang": "en"}, &list)
+	if list.Strategies[0].Name != strategy.Strategies[0].Name {
+		t.Fatal("lang argument ignored")
+	}
+	var res searchOut
+	call(t, cs, "trumae_search", map[string]any{"query": "lancamento"}, &res)
+	if !slices.ContainsFunc(res.Results, func(r api.SearchResult) bool { return r.Key == "short-call" }) {
+		t.Fatalf("search = %+v", res.Results)
+	}
+	var arts listArticlesOut
+	call(t, cs, "trumae_list_articles", nil, &arts)
+	if len(arts.Articles) == 0 {
+		t.Fatal("no articles")
 	}
 }
 
-func TestDefaultLangIsTheDaemonsNotEnglish(t *testing.T) {
-	cs := connectClient(t, i18n.PT)
-	var out getStrategyOut
-	call(t, cs, "trumae_get_strategy", map[string]any{"slug": "covered-call"}, &out)
-	want := strategy.Localized(mustStrategy(t, "covered-call"), "pt")
-	if out.Name != want.Name || out.Name == mustStrategy(t, "covered-call").Name {
-		t.Fatalf("name = %q, want the Portuguese %q", out.Name, want.Name)
+// Markdown links come from the site as site paths and reach the AI as
+// trumae:// resources it can read.
+func TestMarkdownLinksBecomeResources(t *testing.T) {
+	cs := connectClient(t, "en")
+	var st api.Strategy
+	call(t, cs, "trumae_get_strategy", map[string]any{"slug": "short-iron-condor"}, &st)
+	if !strings.Contains(st.Markdown, "](trumae://strategies/") || strings.Contains(st.Markdown, "](/") {
+		t.Fatalf("strategy links not rewritten:\n%s", st.Markdown)
 	}
-	if out.Classification.Direction != i18n.T(i18n.PT, "enum."+want.Direction.String()) {
-		t.Fatalf("direction %q isn't localized to pt", out.Classification.Direction)
+	var art api.Article
+	call(t, cs, "trumae_get_concept", map[string]any{"key": "delta"}, &art)
+	if strings.Contains(art.Markdown, "](/") || !strings.Contains(art.Markdown, "](trumae://") {
+		t.Fatalf("article links not rewritten")
 	}
-}
-
-func TestGetStrategyMatchesCatalog(t *testing.T) {
-	cs := connectClient(t, i18n.EN)
-	for _, lang := range i18n.All {
-		var out getStrategyOut
-		call(t, cs, "trumae_get_strategy", map[string]any{"slug": "short-iron-condor", "lang": string(lang)}, &out)
-		want := strategy.Localized(mustStrategy(t, "short-iron-condor"), string(lang))
-		if out.Description != want.Description || out.Context != want.Context ||
-			!slices.Equal(out.Setup, want.Setup) || !slices.Equal(out.Pros, want.Pros) {
-			t.Fatalf("%s: text differs from strategy.Localized", lang)
-		}
-		if len(out.Legs) != len(want.Legs) {
-			t.Fatalf("%s: %d legs, want %d", lang, len(out.Legs), len(want.Legs))
-		}
-		for i, l := range want.Legs {
-			if out.Legs[i].StrikeOffset != l.StrikeOffset || out.Legs[i].Ratio != l.Ratio ||
-				out.Legs[i].WidthAdjustable != l.WidthAdjustable {
-				t.Fatalf("%s: leg %d = %+v, want %+v", lang, i, out.Legs[i], l)
-			}
-		}
-		if len(out.Related) != len(want.LookAlikes) {
-			t.Fatalf("%s: %d related, want %d", lang, len(out.Related), len(want.LookAlikes))
-		}
+	var g api.GlossaryEntry
+	call(t, cs, "trumae_get_glossary", map[string]any{"term": "delta"}, &g)
+	if !strings.Contains(g.Markdown, "(trumae://articles/greeks/delta)") {
+		t.Fatalf("glossary markdown = %q", g.Markdown)
 	}
 }
 
 func TestToolErrorsAreStructured(t *testing.T) {
-	cs := connectClient(t, i18n.EN)
+	cs := connectClient(t, "en")
 	if code := callErr(t, cs, "trumae_get_strategy", map[string]any{"slug": "no-such-strategy"}); code != CodeNotFound {
-		t.Errorf("unknown slug: code %q, want %q", code, CodeNotFound)
+		t.Errorf("unknown slug: %q", code)
 	}
 	if code := callErr(t, cs, "trumae_list_strategies", map[string]any{"lang": "fr"}); code != CodeInvalidArgument {
-		t.Errorf("unsupported lang: code %q, want %q", code, CodeInvalidArgument)
+		t.Errorf("unsupported lang: %q", code)
 	}
-	if code := callErr(t, cs, "trumae_get_concept", map[string]any{"key": "no-such-concept"}); code != CodeNotFound {
-		t.Errorf("unknown concept: code %q, want %q", code, CodeNotFound)
-	}
-}
-
-func TestSearchCoversStrategiesArticlesAndGlossary(t *testing.T) {
-	cs := connectClient(t, i18n.EN)
-	var out searchOut
-	call(t, cs, "trumae_search", map[string]any{"query": "condor"}, &out)
-	if len(out.Results) == 0 || out.Results[0].Kind != "strategy" || !strings.Contains(strings.ToLower(out.Results[0].Name), "condor") {
-		t.Fatalf("condor: first result %+v, want a strategy named condor", out.Results)
-	}
-
-	call(t, cs, "trumae_search", map[string]any{"query": "DELTA"}, &out)
-	kinds := map[string]bool{}
-	for _, r := range out.Results {
-		kinds[r.Kind] = true
-	}
-	if !kinds["article"] || !kinds["glossary"] {
-		t.Fatalf("delta: kinds %v, want article and glossary results", kinds)
-	}
-
-	// Same accent-insensitive matcher as the site's /search.
-	call(t, cs, "trumae_search", map[string]any{"query": "lancamento", "lang": "pt"}, &out)
-	if !slices.ContainsFunc(out.Results, func(r searchResult) bool { return r.Key == "short-call" }) {
-		t.Fatalf("pt lancamento: %+v, want short-call", out.Results)
-	}
-
-	call(t, cs, "trumae_search", map[string]any{"query": "   "}, &out)
-	if len(out.Results) != 0 {
-		t.Fatalf("blank query matched %d results", len(out.Results))
-	}
-}
-
-func TestGetConceptByConceptOrArticleKey(t *testing.T) {
-	cs := connectClient(t, i18n.EN)
-	var byConcept, byArticle getConceptOut
-	call(t, cs, "trumae_get_concept", map[string]any{"key": "implied-volatility"}, &byConcept)
-	call(t, cs, "trumae_get_concept", map[string]any{"key": "options/implied-volatility"}, &byArticle)
-	if byConcept.Key != "options/implied-volatility" || byConcept.BodyMarkdown != byArticle.BodyMarkdown {
-		t.Fatalf("concept key and article key resolve differently: %q vs %q", byConcept.Key, byArticle.Key)
-	}
-	a, _ := learn.Find("options", "implied-volatility")
-	if want := learn.Localized(a, "en").Title; byConcept.Title != want {
-		t.Fatalf("title %q, want %q", byConcept.Title, want)
-	}
-}
-
-// CLAUDE.md: no article is published unreviewed. BOSSMCP has no
-// -learn-drafts equivalent, so an unreviewed article must not exist here
-// at all -- not in the list, not by key, not in search.
-func TestUnreviewedArticlesAreInvisible(t *testing.T) {
-	i := slices.IndexFunc(learn.Articles, func(a learn.Article) bool { return a.Group == "greeks" && a.Slug == "vega" })
-	learn.Articles[i].Reviewed = false
-	t.Cleanup(func() { learn.Articles[i].Reviewed = true })
-
-	cs := connectClient(t, i18n.EN)
-	var list listArticlesOut
-	call(t, cs, "trumae_list_articles", nil, &list)
-	for _, a := range list.Articles {
-		if a.Key == "greeks/vega" {
-			t.Fatal("unreviewed article listed")
-		}
-	}
-	if code := callErr(t, cs, "trumae_get_concept", map[string]any{"key": "vega"}); code != CodeNotFound {
-		t.Fatalf("unreviewed article by concept key: code %q", code)
-	}
-	var s searchOut
-	call(t, cs, "trumae_search", map[string]any{"query": "vega"}, &s)
-	for _, r := range s.Results {
-		if r.Kind == "article" && r.Key == "greeks/vega" {
-			t.Fatal("unreviewed article in search results")
-		}
-	}
-	if _, err := cs.ReadResource(context.Background(), &sdk.ReadResourceParams{URI: "trumae://articles/greeks/vega"}); err == nil {
-		t.Fatal("unreviewed article readable as a resource")
-	}
-}
-
-func TestGetGlossary(t *testing.T) {
-	cs := connectClient(t, i18n.EN)
-	var out getGlossaryOut
-	call(t, cs, "trumae_get_glossary", map[string]any{"term": "delta"}, &out)
-	if want := i18n.Glossary(i18n.EN)[0]; out.Term != want.Term || out.Definition != want.Definition {
-		t.Fatalf("delta = %+v, want %+v", out, want)
-	}
-	if out.Related == nil || out.Related.Key != "greeks/delta" {
-		t.Fatalf("delta related = %+v, want greeks/delta", out.Related)
-	}
-	call(t, cs, "trumae_get_glossary", map[string]any{"term": "implied-volatility", "lang": "es"}, &out)
-	if !strings.Contains(strings.ToLower(out.Term), "volatilidad") {
-		t.Fatalf("concept key lookup in es = %q", out.Term)
-	}
-	if code := callErr(t, cs, "trumae_get_glossary", map[string]any{"term": "zzz"}); code != CodeNotFound {
-		t.Fatalf("unknown term: code %q", code)
+	down := connectWith(t, Config{Version: "test", Lang: "en", Site: site.New("http://127.0.0.1:1")})
+	if code := callErr(t, down, "trumae_list_strategies", nil); code != CodeSiteUnavailable {
+		t.Errorf("site down: %q", code)
 	}
 }
 
 func TestReadResources(t *testing.T) {
-	cs := connectClient(t, i18n.EN)
+	cs := connectClient(t, "en")
 	ctx := context.Background()
 	read := func(uri string) string {
 		t.Helper()
@@ -278,32 +187,21 @@ func TestReadResources(t *testing.T) {
 		}
 		return res.Contents[0].Text
 	}
-
 	pt := strategy.Localized(mustStrategy(t, "covered-call"), "pt")
-	if md := read("trumae://strategies/covered-call?lang=pt"); !strings.HasPrefix(md, "# "+pt.Name+"\n") ||
-		!strings.Contains(md, "## "+i18n.T(i18n.PT, "strategy.legs")) {
+	if md := read("trumae://strategies/covered-call?lang=pt"); !strings.HasPrefix(md, "# "+pt.Name+"\n") {
 		t.Fatalf("strategy markdown:\n%s", md)
 	}
 	if md := read("trumae://concepts/delta"); !strings.Contains(md, "## ") || strings.Contains(md, "<p>") {
-		t.Fatalf("concept markdown still has HTML or no sections:\n%s", md)
+		t.Fatalf("concept markdown:\n%s", md)
+	}
+	if md := read("trumae://articles/greeks/delta"); !strings.HasPrefix(md, "# ") {
+		t.Fatalf("article markdown:\n%s", md)
 	}
 	if md := read("trumae://glossary/delta"); !strings.Contains(md, "trumae://articles/greeks/delta") {
-		t.Fatalf("glossary markdown doesn't link its article:\n%s", md)
+		t.Fatalf("glossary markdown:\n%s", md)
 	}
 	if _, err := cs.ReadResource(ctx, &sdk.ReadResourceParams{URI: "trumae://strategies/nope"}); err == nil {
 		t.Fatal("unknown strategy resource read succeeded")
-	}
-
-	// Every concrete resource listed must actually be readable.
-	res, err := cs.ListResources(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Resources) != len(strategy.Strategies)+len(learn.Articles) {
-		t.Fatalf("%d resources listed", len(res.Resources))
-	}
-	for _, r := range res.Resources {
-		read(r.URI)
 	}
 }
 

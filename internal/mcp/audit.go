@@ -1,0 +1,118 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"os"
+	"sync"
+	"time"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// Audit is BOSSMCP's append-only record of every tool call (PROMPT.md
+// §5.3 step 7, D1): one JSON object per line in <config-dir>/audit.log,
+// 0600. Read-only tools are logged too, with decision "n/a", so the log
+// answers "what did the AI look at before it asked to do X".
+//
+// It is the human's, not the AI's: there is no tool or resource that
+// reads it back (PROMPT.md Q4).
+type Audit struct {
+	mu  sync.Mutex
+	f   *os.File
+	now func() time.Time
+}
+
+// AuditEntry is one line of audit.log.
+type AuditEntry struct {
+	TS     time.Time       `json:"ts"`
+	Action string          `json:"action"`
+	Params json.RawMessage `json:"params"`
+	// Decision is the consent answer, or "n/a" for a tool that needs none.
+	Decision  Decision `json:"decision"`
+	Reason    string   `json:"reason,omitempty"`
+	ConsentID string   `json:"consent_id,omitempty"`
+	LatencyMS int64    `json:"latency_ms"`
+}
+
+// OpenAudit opens path for appending, creating it 0600.
+func OpenAudit(path string) (*Audit, error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	// O_CREATE's mode only applies to a new file.
+	if err := f.Chmod(0o600); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return &Audit{f: f, now: time.Now}, nil
+}
+
+func (a *Audit) Close() error { return a.f.Close() }
+
+func (a *Audit) log(e AuditEntry) error {
+	b, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	// One write per line: with O_APPEND the line lands whole.
+	_, err = a.f.Write(append(b, '\n'))
+	return err
+}
+
+// auditRecord is how a handler tells the audit wrapper about consent;
+// it rides in the context the wrapper hands the handler.
+type auditRecord struct {
+	decision  Decision
+	consentID string
+}
+
+type auditKey struct{}
+
+// recordConsent notes a consent outcome for the current call's audit entry.
+func recordConsent(ctx context.Context, d Decision, id string) {
+	if r, ok := ctx.Value(auditKey{}).(*auditRecord); ok {
+		r.decision, r.consentID = d, id
+	}
+}
+
+// addTool registers a tool through the audit wrapper. Every BOSSMCP tool
+// goes through here -- registering one with sdk.AddTool directly would
+// leave it out of the log.
+//
+// Params is the tool's own typed input, marshaled back to JSON. That is
+// only safe because no tool takes a credential as input -- credentials go
+// in through the accounts wizard, never through MCP -- and
+// TestNoToolTakesACredential holds that.
+func addTool[In, Out any](s *sdk.Server, a *Audit, t *sdk.Tool, h sdk.ToolHandlerFor[In, Out]) {
+	if a == nil {
+		sdk.AddTool(s, t, h)
+		return
+	}
+	sdk.AddTool(s, t, func(ctx context.Context, req *sdk.CallToolRequest, in In) (*sdk.CallToolResult, Out, error) {
+		rec := &auditRecord{decision: DecisionNA}
+		start := a.now()
+		res, out, err := h(context.WithValue(ctx, auditKey{}, rec), req, in)
+		params, _ := json.Marshal(in)
+		e := AuditEntry{
+			TS: start.UTC(), Action: t.Name, Params: params,
+			Decision: rec.decision, ConsentID: rec.consentID,
+			LatencyMS: a.now().Sub(start).Milliseconds(),
+		}
+		var te *Error
+		if errors.As(err, &te) {
+			e.Reason = string(te.Code)
+		} else if err != nil {
+			e.Reason = err.Error()
+		}
+		if lerr := a.log(e); lerr != nil {
+			slog.Error("writing audit log", "err", lerr)
+		}
+		return res, out, err
+	})
+}

@@ -19,9 +19,14 @@ import (
 // sees on the wire: schemas, structured output, IsError, resource matching.
 func connectClient(t *testing.T, defLang i18n.Lang) *sdk.ClientSession {
 	t.Helper()
+	return connectWith(t, Config{Version: "test", Lang: defLang})
+}
+
+func connectWith(t *testing.T, cfg Config) *sdk.ClientSession {
+	t.Helper()
 	ctx := context.Background()
 	ct, st := sdk.NewInMemoryTransports()
-	ss, err := NewServer("test", defLang).Connect(ctx, st, nil)
+	ss, err := NewServer(cfg).Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

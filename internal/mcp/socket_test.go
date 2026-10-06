@@ -51,7 +51,7 @@ func TestBridgeToDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	served := make(chan error, 1)
-	go func() { served <- Serve(ctx, NewServer("test", i18n.EN), ln) }()
+	go func() { served <- Serve(ctx, NewServer(Config{Version: "test", Lang: i18n.EN}), ln) }()
 
 	clientToBridge, bridgeIn := io.Pipe()
 	bridgeOut, bridgeToClient := io.Pipe()

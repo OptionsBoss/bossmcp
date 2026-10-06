@@ -1,6 +1,6 @@
 // Package mcp is BOSSMCP's MCP server: the tools and resources an AI
-// client sees. Phase 2 is consultative only (PROMPT.md §5.1/§5.4) -- the
-// site's own content, read-only, no venue access and no credentials.
+// client sees: the site's content, read-only (PROMPT.md §5.1/§5.4), and
+// the user's venue accounts behind the consent gate (§5.2/§5.3).
 //
 // The package is named after what it serves; the SDK it builds on is
 // imported as sdk to keep the two apart.
@@ -16,6 +16,8 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trumae/goboss/internal/i18n"
+
+	"github.com/trumae/goboss/bossmcp/internal/secrets"
 )
 
 const instructions = `BOSSMCP exposes the content of BOSS (trumae.tech), a reference site for
@@ -24,15 +26,37 @@ knowledge-base articles on options concepts and Greeks, and a glossary.
 Use trumae_search or trumae_list_strategies to find a strategy and
 trumae_get_strategy to read it; trumae_get_concept and trumae_get_glossary
 explain terms. Every tool takes an optional lang (en, es, pt). The content
-is educational, not investment advice.`
+is educational, not investment advice.
 
-// NewServer builds the MCP server. defLang is the language BOSSMCP
-// answers in when a call doesn't ask for one.
-func NewServer(version string, defLang i18n.Lang) *sdk.Server {
-	s := sdk.NewServer(&sdk.Implementation{Name: "bossmcp", Title: "BOSSMCP", Version: version},
+account_list_accounts shows the one account per venue BOSSMCP acts
+through. Anything that changes state (account_set_default) asks the user
+in a desktop notification first and fails with consent_denied or
+consent_timeout if they don't approve; don't retry a denied action unless
+the user asks you to.`
+
+// Config is what NewServer wires the tools to.
+type Config struct {
+	Version string
+	// Lang is the language BOSSMCP answers in when a call doesn't ask
+	// for one.
+	Lang i18n.Lang
+	// Accounts and Consent enable the account_* tools; leaving Accounts
+	// nil serves the consultative tools alone.
+	Accounts *secrets.Store
+	Consent  *Consent
+	// Audit, when set, records every tool call.
+	Audit *Audit
+}
+
+// NewServer builds the MCP server.
+func NewServer(cfg Config) *sdk.Server {
+	s := sdk.NewServer(&sdk.Implementation{Name: "bossmcp", Title: "BOSSMCP", Version: cfg.Version},
 		&sdk.ServerOptions{Instructions: instructions})
-	addConsultTools(s, defLang)
-	addResources(s, defLang)
+	addConsultTools(s, cfg.Lang, cfg.Audit)
+	addResources(s, cfg.Lang)
+	if cfg.Accounts != nil {
+		addAccountTools(s, cfg.Accounts, cfg.Consent, cfg.Audit)
+	}
 	return s
 }
 

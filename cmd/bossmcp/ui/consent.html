@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<!-- No network at all: this page only ever talks to Go through the bridge. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>{{.Title}}</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --fg: #1a1a1a; --muted: #555; --line: #ddd; --accent: #1f6feb; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1e1e1e; --fg: #eee; --muted: #aaa; --line: #3a3a3a; --accent: #4c8dff; } }
+  body { margin: 0; padding: 24px; font: 15px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  h1 { font-size: 17px; margin: 0 0 12px; }
+  p { margin: 0 0 24px; white-space: pre-wrap; }
+  .actions { display: flex; gap: 12px; justify-content: flex-end; }
+  button { font: inherit; padding: 8px 18px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+  button.approve { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+</style>
+</head>
+<body>
+<h1>{{.Title}}</h1>
+<p>{{.Body}}</p>
+<div class="actions">
+  <button type="button" id="deny">Rejeitar</button>
+  <!-- Disabled for a moment, and nothing autofocused: a window that pops
+       up while someone is typing elsewhere must not turn a stray Enter or
+       click into an approval. -->
+  <button type="button" id="approve" class="approve" disabled>Aprovar</button>
+</div>
+<script>
+  setTimeout(() => { document.getElementById('approve').disabled = false; }, 1000);
+  document.getElementById('deny').addEventListener('click', () => bossDecide(false));
+  document.getElementById('approve').addEventListener('click', () => bossDecide(true));
+</script>
+</body>
+</html>

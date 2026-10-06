@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<!-- No network at all: an API secret typed here can only go to Go through
+     the bridge, never to any URL, even if something were injected. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>BOSSMCP — Contas</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --fg: #1a1a1a; --muted: #666; --line: #ddd; --accent: #1f6feb; --danger: #c62828; --warn-bg: #fff4e5; --warn-fg: #8a4b00; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1e1e1e; --fg: #eee; --muted: #aaa; --line: #3a3a3a; --accent: #4c8dff; --danger: #ef6b6b; --warn-bg: #3a2a12; --warn-fg: #f3c27a; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px 24px; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 24px 0 10px; }
+  .lead { color: var(--muted); margin: 0 0 8px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .tag { font-size: 12px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); }
+  .tag.mainnet { border-color: var(--danger); color: var(--danger); }
+  .tag.default { border-color: var(--accent); color: var(--accent); }
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 13px; }
+  .full { grid-column: 1 / -1; }
+  input, select { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--fg); }
+  fieldset { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 0; }
+  fieldset label { flex-direction: row; align-items: center; font-weight: normal; display: inline-flex; margin-right: 18px; }
+  legend { font-weight: 600; font-size: 13px; padding: 0 4px; }
+  button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--danger); }
+  .msg { min-height: 1.4em; margin-top: 8px; }
+  .msg.err { color: var(--danger); }
+  .note { background: var(--warn-bg); color: var(--warn-fg); padding: 8px 10px; border-radius: 6px; font-size: 13px; }
+  #passphrase-row[hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>Contas nas corretoras</h1>
+<p class="lead">As credenciais ficam só no chaveiro do sistema. A IA vê apenas o nome e a rede da conta padrão de cada corretora, nunca a credencial.</p>
+
+<h2>Contas configuradas</h2>
+<table>
+  <thead><tr><th>Corretora</th><th>Nome</th><th>Rede</th><th>Rótulo</th><th></th></tr></thead>
+  <tbody id="accounts"></tbody>
+</table>
+<div id="empty" class="empty" hidden>Nenhuma conta ainda.</div>
+<div id="list-msg" class="msg"></div>
+
+<h2>Adicionar conta</h2>
+<form id="add" autocomplete="off">
+  <label>Corretora
+    <select name="venue" required>
+      <option value="deribit">Deribit</option>
+      <option value="okx">OKX</option>
+      <option value="bybit">Bybit</option>
+    </select>
+  </label>
+  <label>Nome <input name="name" required maxlength="64" placeholder="ex.: principal" spellcheck="false"></label>
+  <!-- No network preselected (PROMPT.md D4): the person must say which. -->
+  <fieldset class="full">
+    <legend>Rede</legend>
+    <label><input type="radio" name="network" value="testnet" required> Testnet</label>
+    <label><input type="radio" name="network" value="mainnet"> Mainnet (dinheiro real)</label>
+  </fieldset>
+  <label class="full">Rótulo (opcional) <input name="label" maxlength="80"></label>
+  <label class="full">API key <input name="apiKey" required spellcheck="false" autocomplete="off"></label>
+  <label class="full">Secret <input name="secret" type="password" required autocomplete="new-password"></label>
+  <label class="full" id="passphrase-row" hidden>Passphrase (OKX) <input name="passphrase" type="password" autocomplete="new-password"></label>
+  <p class="note full">Use uma chave com permissão só de leitura e negociação. Nunca habilite saques numa chave usada pelo BOSSMCP.</p>
+  <div class="full"><button type="submit" class="primary">Salvar</button></div>
+</form>
+<div id="add-msg" class="msg"></div>
+
+<script>
+const VENUES = { deribit: 'Deribit', okx: 'OKX', bybit: 'Bybit' };
+const form = document.getElementById('add');
+const passRow = document.getElementById('passphrase-row');
+
+function setMsg(id, text, isErr) {
+  const el = document.getElementById(id);
+  el.textContent = text || '';
+  el.className = 'msg' + (isErr ? ' err' : '');
+}
+
+function errText(e) { return (e && e.message) || String(e); }
+
+function cell(text) { const td = document.createElement('td'); td.textContent = text; return td; }
+
+function tag(text, cls) { const s = document.createElement('span'); s.className = 'tag ' + cls; s.textContent = text; return s; }
+
+async function refresh() {
+  const list = (await bossList()) || [];
+  const tbody = document.getElementById('accounts');
+  tbody.replaceChildren();
+  document.getElementById('empty').hidden = list.length > 0;
+  for (const a of list) {
+    const tr = document.createElement('tr');
+    tr.append(cell(VENUES[a.venue] || a.venue));
+    const name = cell(a.name + ' ');
+    if (a.default) name.append(tag('padrão', 'default'));
+    tr.append(name);
+    const net = document.createElement('td');
+    net.append(tag(a.network, a.network));
+    tr.append(net, cell(a.label || ''));
+    const actions = document.createElement('td');
+    if (!a.default) {
+      const b = document.createElement('button');
+      b.textContent = 'Tornar padrão';
+      b.addEventListener('click', async () => {
+        try { await bossSetDefault(a.venue, a.name); setMsg('list-msg', ''); await refresh(); }
+        catch (e) { setMsg('list-msg', errText(e), true); }
+      });
+      actions.append(b, ' ');
+    }
+    const rm = document.createElement('button');
+    rm.textContent = 'Remover';
+    rm.className = 'danger';
+    rm.addEventListener('click', async () => {
+      if (!confirm('Remover a conta "' + a.name + '" (' + (VENUES[a.venue] || a.venue) + ') e apagar a credencial do chaveiro?')) return;
+      try { await bossRemove(a.venue, a.name); setMsg('list-msg', ''); await refresh(); }
+      catch (e) { setMsg('list-msg', errText(e), true); }
+    });
+    actions.append(rm);
+    tr.append(actions);
+    tbody.append(tr);
+  }
+}
+
+form.venue.addEventListener('change', () => { passRow.hidden = form.venue.value !== 'okx'; });
+
+form.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(form);
+  const data = {
+    venue: f.get('venue'), name: (f.get('name') || '').trim(), network: f.get('network') || '',
+    label: (f.get('label') || '').trim(), apiKey: (f.get('apiKey') || '').trim(),
+    secret: (f.get('secret') || '').trim(), passphrase: f.get('passphrase') || '',
+  };
+  try {
+    await bossAdd(data);
+    // Clear the credential fields from the page as soon as Go has them.
+    form.reset();
+    passRow.hidden = true;
+    setMsg('add-msg', 'Conta salva no chaveiro do sistema.');
+    await refresh();
+  } catch (e) {
+    setMsg('add-msg', errText(e), true);
+  }
+});
+
+refresh().catch(e => setMsg('list-msg', errText(e), true));
+</script>
+</body>
+</html>

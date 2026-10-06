@@ -166,10 +166,10 @@ func strategyLinks(slugs []string, lang i18n.Lang) []strategyLink {
 	return out
 }
 
-func addConsultTools(s *sdk.Server, defLang i18n.Lang) {
+func addConsultTools(s *sdk.Server, defLang i18n.Lang, a *Audit) {
 	ro := &sdk.ToolAnnotations{ReadOnlyHint: true}
 
-	sdk.AddTool(s, &sdk.Tool{
+	addTool(s, a, &sdk.Tool{
 		Name:        "trumae_list_strategies",
 		Description: "List every option strategy BOSS (trumae.tech) documents, with its classification.",
 		Annotations: ro,
@@ -188,7 +188,7 @@ func addConsultTools(s *sdk.Server, defLang i18n.Lang) {
 		return nil, out, nil
 	})
 
-	sdk.AddTool(s, &sdk.Tool{
+	addTool(s, a, &sdk.Tool{
 		Name:        "trumae_get_strategy",
 		Description: "Get one option strategy's full reference text: description, setup, legs, context, risk profile, pros/cons, effect of time and volatility, related strategies.",
 		Annotations: ro,
@@ -218,7 +218,7 @@ func addConsultTools(s *sdk.Server, defLang i18n.Lang) {
 		return nil, out, nil
 	})
 
-	sdk.AddTool(s, &sdk.Tool{
+	addTool(s, a, &sdk.Tool{
 		Name:        "trumae_search",
 		Description: "Search BOSS's strategies (by name, then description), knowledge-base articles and glossary terms.",
 		Annotations: ro,
@@ -230,7 +230,7 @@ func addConsultTools(s *sdk.Server, defLang i18n.Lang) {
 		return nil, searchOut{Results: search(in.Query, lang)}, nil
 	})
 
-	sdk.AddTool(s, &sdk.Tool{
+	addTool(s, a, &sdk.Tool{
 		Name:        "trumae_get_concept",
 		Description: "Get the knowledge-base article explaining an options concept, as markdown.",
 		Annotations: ro,
@@ -251,7 +251,7 @@ func addConsultTools(s *sdk.Server, defLang i18n.Lang) {
 		}, nil
 	})
 
-	sdk.AddTool(s, &sdk.Tool{
+	addTool(s, a, &sdk.Tool{
 		Name:        "trumae_list_articles",
 		Description: "List BOSS's published knowledge-base articles (options basics, Greeks, volatility, ...).",
 		Annotations: ro,
@@ -269,7 +269,7 @@ func addConsultTools(s *sdk.Server, defLang i18n.Lang) {
 		return nil, out, nil
 	})
 
-	sdk.AddTool(s, &sdk.Tool{
+	addTool(s, a, &sdk.Tool{
 		Name:        "trumae_get_glossary",
 		Description: "Look up a glossary term's short definition, plus the article that explains it in depth when there is one.",
 		Annotations: ro,

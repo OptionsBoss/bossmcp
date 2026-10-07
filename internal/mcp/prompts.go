@@ -193,6 +193,7 @@ func addPrompts(s *sdk.Server) {
 			if err != nil {
 				return nil, err
 			}
+			text += "\n\nEnd your answer with BOSSMCP's disclaimer (the last text of every tool result), in my language."
 			return &sdk.GetPromptResult{
 				Description: d.prompt.Description,
 				Messages:    []*sdk.PromptMessage{{Role: "user", Content: &sdk.TextContent{Text: text}}},

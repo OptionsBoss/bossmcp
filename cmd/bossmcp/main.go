@@ -212,7 +212,7 @@ func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, o da
 		Version: version, Lang: lang, Site: boss, Accounts: accounts, Consent: consent,
 		Trading: trading, Audit: audit, Pause: pause,
 	})
-	go mcp.PublishSiteResources(ctx, srv, boss, lang, time.Minute)
+	go mcp.PublishSiteResources(ctx, srv, boss, lang, pause, time.Minute)
 	served := make(chan error, 1)
 	go func() { served <- mcp.Serve(ctx, srv, ln) }()
 

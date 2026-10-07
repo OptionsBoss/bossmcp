@@ -4,6 +4,9 @@ package text
 // catalogs; TestCatalogsMatch holds that, including the %-verbs.
 
 var en = map[string]string{
+	// Disclaimer every BOSSMCP answer carries (the site's /disclaimer page)
+	"disclaimer": "⚠️ Educational tool: BOSSMCP and BOSS (trumae.tech) provide information for learning only, not investment advice or a recommendation to trade. Options can lose more than expected. You are solely responsible for your decisions; BOSS accepts no liability for losses or wrong decisions made with this information. Full disclaimer: %s",
+
 	// Tray
 	"tray.accounts":    "Accounts…",
 	"tray.history":     "History…",
@@ -114,6 +117,9 @@ var en = map[string]string{
 }
 
 var es = map[string]string{
+	// Disclaimer every BOSSMCP answer carries (the site's /disclaimer page)
+	"disclaimer": "⚠️ Herramienta educativa: BOSSMCP y BOSS (trumae.tech) ofrecen información solo para aprendizaje, no asesoramiento de inversión ni recomendación de operar. Las opciones pueden perder más de lo esperado. Eres el único responsable de tus decisiones; BOSS no asume responsabilidad por pérdidas ni por decisiones equivocadas tomadas con esta información. Aviso completo: %s",
+
 	// Tray
 	"tray.accounts":    "Cuentas…",
 	"tray.history":     "Historial…",
@@ -224,6 +230,9 @@ var es = map[string]string{
 }
 
 var pt = map[string]string{
+	// Disclaimer every BOSSMCP answer carries (the site's /disclaimer page)
+	"disclaimer": "⚠️ Ferramenta educacional: o BOSSMCP e o BOSS (trumae.tech) fornecem informações apenas para aprendizado, não recomendação de investimento nem sugestão de operar. Opções podem perder mais do que o esperado. As decisões são exclusivamente suas; o BOSS não se responsabiliza por perdas ou decisões erradas tomadas com estas informações. Aviso completo: %s",
+
 	// Tray
 	"tray.accounts":    "Contas…",
 	"tray.history":     "Histórico…",

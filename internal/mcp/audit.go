@@ -82,10 +82,12 @@ func recordConsent(ctx context.Context, d Decision, id string) {
 }
 
 // toolEnv is what every tool call passes through before its handler:
-// the pause switch, then the audit log.
+// the pause switch, then the audit log -- and, on the way out, the
+// disclaimer every successful result carries.
 type toolEnv struct {
-	audit *Audit
-	pause *Pause
+	audit      *Audit
+	pause      *Pause
+	disclaimer string
 }
 
 // addTool registers a tool through toolEnv. Every BOSSMCP tool goes
@@ -113,6 +115,9 @@ func addTool[In, Out any](s *sdk.Server, env *toolEnv, t *sdk.Tool, h sdk.ToolHa
 		} else {
 			res, out, err = h(context.WithValue(ctx, auditKey{}, rec), req, in)
 		}
+		if err == nil && env.disclaimer != "" {
+			res = withDisclaimer(res, out, env.disclaimer)
+		}
 		if env.audit == nil {
 			return res, out, err
 		}
@@ -133,4 +138,22 @@ func addTool[In, Out any](s *sdk.Server, env *toolEnv, t *sdk.Tool, h sdk.ToolHa
 		}
 		return res, out, err
 	})
+}
+
+// withDisclaimer appends the disclaimer as the result's last text, after
+// the JSON of out -- the SDK only writes that JSON itself when Content is
+// empty, and still fills StructuredContent from out either way.
+func withDisclaimer[Out any](res *sdk.CallToolResult, out Out, disclaimer string) *sdk.CallToolResult {
+	if res == nil {
+		res = &sdk.CallToolResult{}
+	}
+	if res.Content == nil {
+		b, err := json.Marshal(out)
+		if err != nil {
+			return res
+		}
+		res.Content = []sdk.Content{&sdk.TextContent{Text: string(b)}}
+	}
+	res.Content = append(res.Content, &sdk.TextContent{Text: disclaimer})
+	return res
 }

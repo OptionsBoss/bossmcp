@@ -22,13 +22,27 @@ import (
 
 const markdownMIME = "text/markdown"
 
-func addResources(s *sdk.Server, src *site.Client, defLang string, pause *Pause) {
-	read := func(ctx context.Context, req *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
+// resourceReader is the one read handler behind every resource, template
+// or listed: it honors the pause switch and ends each document with the
+// disclaimer, so no way of reading BOSSMCP's content skips either.
+func resourceReader(src *site.Client, lang string, pause *Pause) sdk.ResourceHandler {
+	disclaimer := disclaimerText(src, lang)
+	return func(ctx context.Context, req *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
 		if until, paused := pause.Until(); paused {
 			return nil, pausedError(until)
 		}
-		return readResource(ctx, src, req.Params.URI, defLang)
+		res, err := readResource(ctx, src, req.Params.URI, lang)
+		if err == nil {
+			for _, c := range res.Contents {
+				c.Text += "\n---\n\n" + disclaimer + "\n"
+			}
+		}
+		return res, err
 	}
+}
+
+func addResources(s *sdk.Server, src *site.Client, defLang string, pause *Pause) {
+	read := resourceReader(src, defLang, pause)
 	for _, t := range []sdk.ResourceTemplate{
 		{Name: "strategy", URITemplate: "trumae://strategies/{slug}{?lang}", Description: "An option strategy's full reference text."},
 		{Name: "article", URITemplate: "trumae://articles/{group}/{slug}{?lang}", Description: "A knowledge-base article."},
@@ -91,9 +105,9 @@ func resourceErr(uri string, err error) error {
 // NewServer: the daemon starts at once, retries every interval while the
 // site is unreachable, and the SDK tells connected clients the list
 // changed once it lands.
-func PublishSiteResources(ctx context.Context, s *sdk.Server, src *site.Client, lang string, interval time.Duration) {
+func PublishSiteResources(ctx context.Context, s *sdk.Server, src *site.Client, lang string, pause *Pause, interval time.Duration) {
 	for {
-		err := publishSiteResources(ctx, s, src, lang)
+		err := publishSiteResources(ctx, s, src, lang, pause)
 		if err == nil {
 			return
 		}
@@ -106,7 +120,7 @@ func PublishSiteResources(ctx context.Context, s *sdk.Server, src *site.Client, 
 	}
 }
 
-func publishSiteResources(ctx context.Context, s *sdk.Server, src *site.Client, lang string) error {
+func publishSiteResources(ctx context.Context, s *sdk.Server, src *site.Client, lang string, pause *Pause) error {
 	strategies, err := src.Strategies(ctx, lang)
 	if err != nil {
 		return err
@@ -115,9 +129,7 @@ func publishSiteResources(ctx context.Context, s *sdk.Server, src *site.Client, 
 	if err != nil {
 		return err
 	}
-	read := func(ctx context.Context, req *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
-		return readResource(ctx, src, req.Params.URI, lang)
-	}
+	read := resourceReader(src, lang, pause)
 	for _, st := range strategies {
 		s.AddResource(&sdk.Resource{URI: "trumae://strategies/" + st.Slug, Name: st.Slug, Title: st.Name, MIMEType: markdownMIME}, read)
 	}

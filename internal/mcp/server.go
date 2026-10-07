@@ -18,6 +18,7 @@ import (
 
 	"github.com/trumae/goboss/bossmcp/internal/secrets"
 	"github.com/trumae/goboss/bossmcp/internal/site"
+	"github.com/trumae/goboss/bossmcp/internal/text"
 )
 
 const instructions = `BOSSMCP connects you to BOSS (trumae.tech), a reference on option
@@ -90,6 +91,26 @@ Errors are JSON {code, message}:
 
 The content is educational, not investment advice.`
 
+// disclaimerRule closes the instructions: the one thing every answer
+// built on BOSSMCP must carry, whatever the agent decides to say.
+const disclaimerRule = `
+
+Disclaimer, required: every answer to the user that uses anything from
+BOSSMCP (tools, resources or prompts) must end with this disclaimer, in
+the user's language. Each successful tool result also carries it as its
+last text. Never drop or shorten it:
+`
+
+// disclaimerText is the localized disclaimer, linking the site's own
+// /disclaimer page.
+func disclaimerText(src *site.Client, lang string) string {
+	l := newLinks(src)
+	if l.base == "" {
+		l.base = site.DefaultURL
+	}
+	return text.F(lang, "disclaimer", l.page(lang, "/disclaimer", nil))
+}
+
 // Config is what NewServer wires the tools to.
 type Config struct {
 	Version string
@@ -112,9 +133,10 @@ type Config struct {
 
 // NewServer builds the MCP server.
 func NewServer(cfg Config) *sdk.Server {
+	disclaimer := disclaimerText(cfg.Site, cfg.Lang)
 	s := sdk.NewServer(&sdk.Implementation{Name: "bossmcp", Title: "BOSSMCP", Version: cfg.Version},
-		&sdk.ServerOptions{Instructions: instructions})
-	env := &toolEnv{audit: cfg.Audit, pause: cfg.Pause}
+		&sdk.ServerOptions{Instructions: instructions + disclaimerRule + disclaimer})
+	env := &toolEnv{audit: cfg.Audit, pause: cfg.Pause, disclaimer: disclaimer}
 	addStatusTool(s, cfg, env)
 	addConsultTools(s, cfg.Site, cfg.Lang, env)
 	addMarketTools(s, cfg.Site, cfg.Lang, env)

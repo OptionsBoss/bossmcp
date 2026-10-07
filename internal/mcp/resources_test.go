@@ -37,7 +37,7 @@ func TestPublishSiteResources(t *testing.T) {
 	if res, _ := cs.ListResources(ctx, nil); len(res.Resources) != 0 {
 		t.Fatalf("%d resources before publishing", len(res.Resources))
 	}
-	PublishSiteResources(ctx, srv, newSite(t, nil), "pt", time.Hour)
+	PublishSiteResources(ctx, srv, newSite(t, nil), "pt", nil, time.Hour)
 	select {
 	case <-changed:
 	case <-time.After(5 * time.Second):
@@ -84,7 +84,7 @@ func TestPublishSiteResourcesRetriesUntilCancelled(t *testing.T) {
 	srv := NewServer(Config{Version: "test", Lang: "en", Site: site.New("http://127.0.0.1:1")})
 	done := make(chan struct{})
 	go func() {
-		PublishSiteResources(ctx, srv, site.New("http://127.0.0.1:1"), "en", 20*time.Millisecond)
+		PublishSiteResources(ctx, srv, site.New("http://127.0.0.1:1"), "en", nil, 20*time.Millisecond)
 		close(done)
 	}()
 	select {

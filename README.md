@@ -169,7 +169,9 @@ per coin (`0.0125`), not USD.
 ## Examples
 
 You ask in plain language. The AI picks the tools. Each example below
-shows what it calls and what you see.
+shows what it calls and what you see. Every answer ends with BOSSMCP's
+disclaimer (see [Safety model](#safety-model)); the examples leave it out
+for brevity.
 
 ### 1. Learn a strategy
 
@@ -354,6 +356,15 @@ through `hedge`.
 
 ## Safety model
 
+- **Educational, with a disclaimer on every answer.** BOSSMCP is an
+  educational tool, not investment advice. The AI is told to end every
+  answer built on BOSSMCP's data with a disclaimer in your language: you
+  are solely responsible for your decisions, and BOSS accepts no
+  liability for losses or wrong decisions. The disclaimer links the
+  site's [disclaimer page](https://trumae.tech/disclaimer). Every
+  successful tool result also carries it as its last text, and every
+  resource document ends with it, so the AI always has the exact wording
+  at hand.
 - **Consent is fail-closed.** Reject, dismiss, no answer before the timeout
   (30 s by default), or no way to ask: each of these means nothing is
   sent. Prompts come one at a time, and there is never an "approve all".

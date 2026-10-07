@@ -272,7 +272,7 @@ func TestInstructionsExplainEveryErrorCode(t *testing.T) {
 		}
 	}
 	cs := connectClient(t, "en")
-	if cs.InitializeResult().Instructions != instructions {
-		t.Fatal("instructions not sent at initialize")
+	if got := cs.InitializeResult().Instructions; !strings.HasPrefix(got, instructions) || !strings.Contains(got, "Educational tool") {
+		t.Fatalf("instructions not sent at initialize, or without the disclaimer:\n%s", got)
 	}
 }

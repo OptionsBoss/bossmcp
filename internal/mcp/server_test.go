@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -86,6 +87,27 @@ func callErr(t *testing.T, cs *sdk.ClientSession, name string, args map[string]a
 	return e.Code
 }
 
+// callInvalid invokes a tool with arguments that must be refused as
+// invalid: either by the input schema (the SDK validates enums and bounds
+// before any handler runs, answering in its own words) or by the handler's
+// own checks (a structured invalid_argument).
+func callInvalid(t *testing.T, cs *sdk.ClientSession, name string, args map[string]any) {
+	t.Helper()
+	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("%s: protocol error %v, want a tool error", name, err)
+	}
+	if !res.IsError {
+		t.Fatalf("%s %v succeeded, want it refused as invalid", name, args)
+	}
+	text := toolText(res)
+	var e Error
+	if strings.HasPrefix(text, `validating "arguments"`) || (json.Unmarshal([]byte(text), &e) == nil && e.Code == CodeInvalidArgument) {
+		return
+	}
+	t.Fatalf("%s %v: %q is neither a schema rejection nor invalid_argument", name, args, text)
+}
+
 func toolText(res *sdk.CallToolResult) string {
 	for _, c := range res.Content {
 		if tc, ok := c.(*sdk.TextContent); ok {
@@ -95,7 +117,7 @@ func toolText(res *sdk.CallToolResult) string {
 	return ""
 }
 
-func TestListToolsIsTheConsultativeSet(t *testing.T) {
+func TestListToolsIsTheReadOnlySet(t *testing.T) {
 	cs := connectClient(t, "en")
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
@@ -109,7 +131,8 @@ func TestListToolsIsTheConsultativeSet(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	want := []string{"trumae_get_concept", "trumae_get_glossary", "trumae_get_strategy",
+	want := []string{"bossmcp_status", "market_get_chain", "market_get_quote", "market_list_expiries", "market_list_markets",
+		"trumae_get_concept", "trumae_get_glossary", "trumae_get_strategy",
 		"trumae_list_articles", "trumae_list_strategies", "trumae_search"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools = %v, want %v", names, want)
@@ -167,9 +190,7 @@ func TestToolErrorsAreStructured(t *testing.T) {
 	if code := callErr(t, cs, "trumae_get_strategy", map[string]any{"slug": "no-such-strategy"}); code != CodeNotFound {
 		t.Errorf("unknown slug: %q", code)
 	}
-	if code := callErr(t, cs, "trumae_list_strategies", map[string]any{"lang": "fr"}); code != CodeInvalidArgument {
-		t.Errorf("unsupported lang: %q", code)
-	}
+	callInvalid(t, cs, "trumae_list_strategies", map[string]any{"lang": "fr"})
 	down := connectWith(t, Config{Version: "test", Lang: "en", Site: site.New("http://127.0.0.1:1")})
 	if code := callErr(t, down, "trumae_list_strategies", nil); code != CodeSiteUnavailable {
 		t.Errorf("site down: %q", code)
@@ -212,4 +233,45 @@ func mustStrategy(t *testing.T, slug string) strategy.StrategyInfo {
 		t.Fatalf("no strategy %q", slug)
 	}
 	return info
+}
+
+// The constraints are part of what the agent reads, not only enforced.
+func TestSchemasCarryEnumsAndBounds(t *testing.T) {
+	f := newTradingFixture(t, approve)
+	res, err := f.cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	props := map[string]map[string]map[string]any{}
+	for _, tool := range res.Tools {
+		b, _ := json.Marshal(tool.InputSchema)
+		var s struct {
+			Properties map[string]map[string]any `json:"properties"`
+		}
+		json.Unmarshal(b, &s)
+		props[tool.Name] = s.Properties
+	}
+	place := props["venue_place_order"]
+	if fmt.Sprint(place["side"]["enum"]) != "[buy sell]" || fmt.Sprint(place["order_type"]["enum"]) != "[limit]" ||
+		place["amount"]["exclusiveMinimum"] != 0.0 || fmt.Sprint(place["venue"]["enum"]) != "[deribit okx bybit]" {
+		t.Fatalf("venue_place_order schema = %v", place)
+	}
+	if fmt.Sprint(props["trumae_get_strategy"]["lang"]["enum"]) != "[en es pt]" {
+		t.Fatalf("lang enum missing: %v", props["trumae_get_strategy"]["lang"])
+	}
+}
+
+// Every error code a tool can return is explained to the agent up front.
+func TestInstructionsExplainEveryErrorCode(t *testing.T) {
+	for _, c := range []ErrorCode{CodeNotFound, CodeInvalidArgument, CodeConsentDenied, CodeConsentTimeout,
+		CodeConsentUnavailable, CodePaused, CodeNoAccount, CodeMainnetDisabled, CodeVenueUnsupported,
+		CodeVenueError, CodeSiteUnavailable} {
+		if !strings.Contains(instructions, string(c)) {
+			t.Errorf("instructions don't mention %q", c)
+		}
+	}
+	cs := connectClient(t, "en")
+	if cs.InitializeResult().Instructions != instructions {
+		t.Fatal("instructions not sent at initialize")
+	}
 }

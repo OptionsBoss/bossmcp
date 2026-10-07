@@ -208,13 +208,13 @@ func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, o da
 	defer os.Remove(socket)
 	slog.Info("serving MCP", "socket", socket, "lang", lang, "site", o.siteURL, "config", dir)
 
+	srv := mcp.NewServer(mcp.Config{
+		Version: version, Lang: lang, Site: boss, Accounts: accounts, Consent: consent,
+		Trading: trading, Audit: audit, Pause: pause,
+	})
+	go mcp.PublishSiteResources(ctx, srv, boss, lang, time.Minute)
 	served := make(chan error, 1)
-	go func() {
-		served <- mcp.Serve(ctx, mcp.NewServer(mcp.Config{
-			Version: version, Lang: lang, Site: boss, Accounts: accounts, Consent: consent,
-			Trading: trading, Audit: audit, Pause: pause,
-		}), ln)
-	}()
+	go func() { served <- mcp.Serve(ctx, srv, ln) }()
 
 	open := func(name string, f func() error) func() {
 		return func() {

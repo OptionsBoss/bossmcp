@@ -214,9 +214,7 @@ func TestSetDefaultNoopAndErrorsDontAsk(t *testing.T) {
 	if code := callErr(t, f.cs, "account_set_default", map[string]any{"venue": "deribit", "account_name": "nope"}); code != CodeNotFound {
 		t.Fatalf("unknown account: %q", code)
 	}
-	if code := callErr(t, f.cs, "account_set_default", map[string]any{"venue": "binance", "account_name": "main"}); code != CodeInvalidArgument {
-		t.Fatalf("unknown venue: %q", code)
-	}
+	callInvalid(t, f.cs, "account_set_default", map[string]any{"venue": "binance", "account_name": "main"})
 	if len(n.asked) != 0 {
 		t.Fatalf("asked the user %d times for actions that change nothing", len(n.asked))
 	}

@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/trumae/goboss/bossmcp/internal/secrets"
@@ -120,13 +121,14 @@ type Client interface {
 // caller's to fetch from the keychain at the moment it's needed and drop
 // afterwards; Client keeps it only for its own lifetime.
 func NewClient(venueName string, network secrets.Network, cred secrets.Credential) (Client, error) {
-	switch venueName {
-	case "deribit":
-		return newDeribit(deribitBase[network], cred), nil
-	default:
+	if !TradingSupported(venueName) {
 		return nil, ErrUnsupported
 	}
+	return newDeribit(deribitBase[network], cred), nil
 }
+
+// TradingSupported reports whether venueName has an authenticated adapter.
+func TradingSupported(venueName string) bool { return venueName == "deribit" }
 
 // Error is a venue's own rejection of a request (bad tick size, not
 // enough funds, unknown order...), passed through to the AI with the
@@ -157,4 +159,20 @@ func (n *num) UnmarshalJSON(b []byte) error {
 	f, _ = strconv.ParseFloat(s, 64)
 	*n = num(f)
 	return nil
+}
+
+// PriceUnit is the unit an instrument's order price is quoted in on a
+// venue, or "" where BOSSMCP doesn't know it yet (venues without a
+// trading adapter) -- callers then show USD only rather than guess.
+// Deribit's inverse options ("BTC-27JUN25-100000-C") are priced in their
+// coin, its linear USDC options ("BTC_USDC-...") in USDC.
+func PriceUnit(venueName, instrument string) string {
+	if venueName != "deribit" {
+		return ""
+	}
+	coin, _, _ := strings.Cut(instrument, "-")
+	if _, quote, linear := strings.Cut(coin, "_"); linear {
+		return quote
+	}
+	return coin
 }

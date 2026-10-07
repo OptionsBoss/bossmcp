@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trumae/goboss/bossmcp/internal/secrets"
@@ -53,6 +54,7 @@ func addAccountTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, e
 
 	addTool(s, env, &sdk.Tool{
 		Name:        "account_set_default",
+		InputSchema: schemaFor[setDefaultIn](map[string]func(*jsonschema.Schema){"venue": oneOf(secrets.Venues...)}),
 		Description: "Ask the user to make another of their configured accounts the default on a venue. The user approves or rejects it in a desktop notification; nothing changes without approval.",
 		Annotations: &sdk.ToolAnnotations{IdempotentHint: true, DestructiveHint: ptr(false)},
 	}, func(ctx context.Context, _ *sdk.CallToolRequest, in setDefaultIn) (*sdk.CallToolResult, setDefaultOut, error) {

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trumae/goboss/internal/api"
@@ -57,6 +58,8 @@ type searchOut struct {
 	Results []api.SearchResult `json:"results"`
 }
 
+var langEnum = map[string]func(*jsonschema.Schema){"lang": oneOf(api.Langs...)}
+
 func resolveLang(arg string, def string) (string, error) {
 	if arg == "" {
 		return def, nil
@@ -101,6 +104,7 @@ func addConsultTools(s *sdk.Server, src *site.Client, defLang string, env *toolE
 	ro := &sdk.ToolAnnotations{ReadOnlyHint: true}
 
 	addTool(s, env, &sdk.Tool{Name: "trumae_list_strategies", Annotations: ro,
+		InputSchema: schemaFor[langArg](langEnum),
 		Description: "List every option strategy BOSS (trumae.tech) documents, with its classification."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in langArg) (*sdk.CallToolResult, listStrategiesOut, error) {
 			lang, err := resolveLang(in.Lang, defLang)
@@ -115,6 +119,7 @@ func addConsultTools(s *sdk.Server, src *site.Client, defLang string, env *toolE
 		})
 
 	addTool(s, env, &sdk.Tool{Name: "trumae_get_strategy", Annotations: ro,
+		InputSchema: schemaFor[getStrategyIn](langEnum),
 		Description: "Get one option strategy's full reference text: description, setup, legs, context, risk profile, pros/cons, effect of time and volatility, related strategies, plus the whole thing as markdown."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in getStrategyIn) (*sdk.CallToolResult, api.Strategy, error) {
 			lang, err := resolveLang(in.Lang, defLang)
@@ -130,6 +135,7 @@ func addConsultTools(s *sdk.Server, src *site.Client, defLang string, env *toolE
 		})
 
 	addTool(s, env, &sdk.Tool{Name: "trumae_search", Annotations: ro,
+		InputSchema: schemaFor[searchIn](langEnum),
 		Description: "Search BOSS's strategies (by name, then description), knowledge-base articles and glossary terms."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in searchIn) (*sdk.CallToolResult, searchOut, error) {
 			lang, err := resolveLang(in.Lang, defLang)
@@ -144,6 +150,7 @@ func addConsultTools(s *sdk.Server, src *site.Client, defLang string, env *toolE
 		})
 
 	addTool(s, env, &sdk.Tool{Name: "trumae_get_concept", Annotations: ro,
+		InputSchema: schemaFor[getConceptIn](langEnum),
 		Description: "Get the knowledge-base article explaining an options concept, as markdown."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in getConceptIn) (*sdk.CallToolResult, api.Article, error) {
 			lang, err := resolveLang(in.Lang, defLang)
@@ -159,6 +166,7 @@ func addConsultTools(s *sdk.Server, src *site.Client, defLang string, env *toolE
 		})
 
 	addTool(s, env, &sdk.Tool{Name: "trumae_list_articles", Annotations: ro,
+		InputSchema: schemaFor[langArg](langEnum),
 		Description: "List BOSS's published knowledge-base articles (options basics, Greeks, volatility, ...)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in langArg) (*sdk.CallToolResult, listArticlesOut, error) {
 			lang, err := resolveLang(in.Lang, defLang)
@@ -173,6 +181,7 @@ func addConsultTools(s *sdk.Server, src *site.Client, defLang string, env *toolE
 		})
 
 	addTool(s, env, &sdk.Tool{Name: "trumae_get_glossary", Annotations: ro,
+		InputSchema: schemaFor[getGlossaryIn](langEnum),
 		Description: "Look up a glossary term's short definition, plus the article that explains it in depth when there is one."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in getGlossaryIn) (*sdk.CallToolResult, api.GlossaryEntry, error) {
 			lang, err := resolveLang(in.Lang, defLang)

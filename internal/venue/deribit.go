@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -284,12 +283,4 @@ func (d *deribit) Balances(ctx context.Context) ([]Balance, error) {
 	return out, nil
 }
 
-// PriceUnit: Deribit's inverse options ("BTC-27JUN25-100000-C") are priced
-// in their coin; its linear USDC options ("BTC_USDC-...") in USDC.
-func (d *deribit) PriceUnit(instrument string) string {
-	coin, _, _ := strings.Cut(instrument, "-")
-	if _, quote, linear := strings.Cut(coin, "_"); linear {
-		return quote
-	}
-	return coin
-}
+func (d *deribit) PriceUnit(instrument string) string { return PriceUnit("deribit", instrument) }

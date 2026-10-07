@@ -161,9 +161,7 @@ func TestPlaceOrderValidationAsksNobody(t *testing.T) {
 		{"venue": "deribit", "instrument": "BTC 27JUN", "side": "buy", "amount": 0.5, "price": 0.0125},
 	}
 	for _, args := range bad {
-		if code := callErr(t, f.cs, "venue_place_order", args); code != CodeInvalidArgument {
-			t.Errorf("%v: code %q", args, code)
-		}
+		callInvalid(t, f.cs, "venue_place_order", args)
 	}
 	if len(f.notifier.asked) != 0 || f.builds != 0 {
 		t.Fatalf("invalid orders reached consent (%d) or the keychain (%d)", len(f.notifier.asked), f.builds)

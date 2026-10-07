@@ -1,0 +1,157 @@
+package mcp
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/trumae/goboss/internal/api"
+
+	"github.com/trumae/goboss/bossmcp/internal/secrets"
+)
+
+// Prompts are ready-made requests a client offers the user as commands
+// (Claude Code and opencode show them as slash commands): each one spells
+// out the right sequence of tools and the conduct rules for its job, so
+// the common workflows don't depend on the agent piecing them together
+// from tool descriptions.
+
+type promptDef struct {
+	prompt *sdk.Prompt
+	build  func(args map[string]string) (string, error)
+}
+
+func arg(name, desc string, required bool) *sdk.PromptArgument {
+	return &sdk.PromptArgument{Name: name, Description: desc, Required: required}
+}
+
+var prompts = []promptDef{
+	{
+		prompt: &sdk.Prompt{
+			Name:        "explain_strategy",
+			Title:       "Explain an option strategy",
+			Description: "Explain one of BOSS's option strategies: when to use it, how it's built, its risk and reward.",
+			Arguments: []*sdk.PromptArgument{
+				arg("strategy", "strategy name or slug, e.g. short iron condor", true),
+				arg("lang", "answer language: en, es or pt (default: BOSSMCP's)", false),
+			},
+		},
+		build: func(a map[string]string) (string, error) {
+			return fmt.Sprintf(`Explain the option strategy "%s" using BOSSMCP's content%s.
+
+1. Find it with trumae_search unless it is already an exact slug, then read it with trumae_get_strategy.
+2. Cover: what it is; when to use it (market view, volatility, time); how it is built, leg by leg; maximum gain, maximum loss and breakevens; pros and cons; and the similar strategies it lists.
+3. Explain any concept the reader may not know with trumae_get_concept.
+
+This is an explanation only: do not call any venue_* or account_* tool.`, a["strategy"], langClause(a["lang"])), nil
+		},
+	},
+	{
+		prompt: &sdk.Prompt{
+			Name:        "review_account",
+			Title:       "Review my venue account",
+			Description: "Summarize balances, open positions and open orders on a venue's default account, without changing anything.",
+			Arguments:   []*sdk.PromptArgument{arg("venue", "deribit, okx or bybit (default deribit)", false)},
+		},
+		build: func(a map[string]string) (string, error) {
+			v, err := venueArg(a["venue"])
+			if err != nil {
+				return "", err
+			}
+			return fmt.Sprintf(`Review my %s account through BOSSMCP without changing anything.
+
+1. Call bossmcp_status and say which account and network you are looking at.
+2. Call venue_get_balances, venue_get_positions and venue_list_orders for %s.
+3. Summarize: equity and available funds per currency; each open position with its size, average price and unrealized P&L; each open order. Use market_get_quote where a current price helps, and remember market data is mainnet if the account is testnet.
+4. Point out anything that needs attention (orders far from the market, positions near expiry, margin use).
+
+Read only: do not call venue_place_order, venue_amend_order, venue_cancel_order or account_set_default.`, v, v), nil
+		},
+	},
+	{
+		prompt: &sdk.Prompt{
+			Name:        "plan_strategy_orders",
+			Title:       "Plan a strategy as orders",
+			Description: "Turn one of BOSS's strategies into concrete limit orders on your default account: a priced plan for you to confirm, then one approval per leg.",
+			Arguments: []*sdk.PromptArgument{
+				arg("strategy", "strategy name or slug, e.g. bull call spread", true),
+				arg("venue", "deribit (default)", false),
+				arg("currency", "underlying, e.g. BTC (default BTC)", false),
+				arg("expiry", "target expiry, e.g. 2026-10-09 or 'this Friday' (default: ask me)", false),
+				arg("size", "size per leg in the venue's unit, e.g. 0.1 (default: ask me)", false),
+			},
+		},
+		build: func(a map[string]string) (string, error) {
+			v, err := venueArg(a["venue"])
+			if err != nil {
+				return "", err
+			}
+			ccy := strings.ToUpper(strings.TrimSpace(a["currency"]))
+			if ccy == "" {
+				ccy = "BTC"
+			}
+			return fmt.Sprintf(`Plan the option strategy "%s" on %s %s as concrete orders on my default account%s%s.
+
+1. Call bossmcp_status: check that %s trading is supported, which default account and network you will use, and which networks orders may go to. Stop and tell me if anything blocks it.
+2. Read the strategy's legs with trumae_get_strategy (trumae_search first if needed).
+3. Pick the expiry with market_list_expiries and the strikes with market_get_chain. Use the price_unit fields for limit prices.
+4. Show me a table: leg, instrument, side, amount, limit price (in price_unit and USD), and the strategy's net cost or credit, maximum gain, maximum loss and breakevens at those prices. If the account is testnet, say that these prices are mainnet's and testnet's may differ.
+5. Wait for my explicit go-ahead in this conversation. Do not place anything before it.
+6. Then call venue_place_order once per leg, one at a time; I approve each in a desktop notification. If a leg is rejected, times out or fails, stop immediately and tell me which legs are live. Don't continue or undo on your own.`,
+				a["strategy"], v, ccy, optClause(" for expiry ", a["expiry"]), optClause(", size ", a["size"]), v), nil
+		},
+	},
+}
+
+func langClause(lang string) string {
+	if lang == "" {
+		return ""
+	}
+	return fmt.Sprintf(", answering in %s (pass lang=%q to the content tools)", lang, lang)
+}
+
+func optClause(prefix, v string) string {
+	if strings.TrimSpace(v) == "" {
+		return ""
+	}
+	return prefix + strings.TrimSpace(v)
+}
+
+func venueArg(v string) (string, error) {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if v == "" {
+		return "deribit", nil
+	}
+	if !slices.Contains(secrets.Venues, v) {
+		return "", fmt.Errorf("unknown venue %q: use deribit, okx or bybit", v)
+	}
+	return v, nil
+}
+
+func addPrompts(s *sdk.Server) {
+	for _, d := range prompts {
+		d := d
+		s.AddPrompt(d.prompt, func(_ context.Context, req *sdk.GetPromptRequest) (*sdk.GetPromptResult, error) {
+			args := req.Params.Arguments
+			for _, a := range d.prompt.Arguments {
+				if a.Required && strings.TrimSpace(args[a.Name]) == "" {
+					return nil, fmt.Errorf("argument %q is required", a.Name)
+				}
+			}
+			if l := args["lang"]; l != "" && !slices.Contains(api.Langs, l) {
+				return nil, fmt.Errorf("unsupported lang %q: use en, es or pt", l)
+			}
+			text, err := d.build(args)
+			if err != nil {
+				return nil, err
+			}
+			return &sdk.GetPromptResult{
+				Description: d.prompt.Description,
+				Messages:    []*sdk.PromptMessage{{Role: "user", Content: &sdk.TextContent{Text: text}}},
+			}, nil
+		})
+	}
+}

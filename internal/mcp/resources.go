@@ -2,8 +2,10 @@ package mcp
 
 import (
 	"context"
+	"log/slog"
 	"net/url"
 	"strings"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -13,8 +15,8 @@ import (
 // Resources (PROMPT.md §5.4) are the same content as the consultative
 // tools, as markdown documents a client can attach or follow links
 // between, read from the site's API on demand. Only templates are
-// registered -- a fixed list of concrete resources would have to be
-// fetched at startup, tying the daemon's start to the site being up. The
+// registered here; the concrete list comes from the site afterwards
+// (PublishSiteResources), so the daemon's start never waits on it. The
 // audit log is deliberately absent: PROMPT.md Q4 keeps it out of the AI's
 // reach (the human reads it in BOSSMCP's own UI).
 
@@ -80,4 +82,47 @@ func resourceErr(uri string, err error) error {
 		return sdk.ResourceNotFoundError(uri)
 	}
 	return siteErr(err)
+}
+
+// PublishSiteResources lists every strategy and article as a concrete
+// resource, so a client's resource picker (Claude Desktop's attach menu,
+// for one) shows them by name instead of only the URI templates. The list
+// comes from the site, so this runs beside the server rather than in
+// NewServer: the daemon starts at once, retries every interval while the
+// site is unreachable, and the SDK tells connected clients the list
+// changed once it lands.
+func PublishSiteResources(ctx context.Context, s *sdk.Server, src *site.Client, lang string, interval time.Duration) {
+	for {
+		err := publishSiteResources(ctx, s, src, lang)
+		if err == nil {
+			return
+		}
+		slog.Info("resource list not published yet", "err", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interval):
+		}
+	}
+}
+
+func publishSiteResources(ctx context.Context, s *sdk.Server, src *site.Client, lang string) error {
+	strategies, err := src.Strategies(ctx, lang)
+	if err != nil {
+		return err
+	}
+	articles, err := src.Articles(ctx, lang)
+	if err != nil {
+		return err
+	}
+	read := func(ctx context.Context, req *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
+		return readResource(ctx, src, req.Params.URI, lang)
+	}
+	for _, st := range strategies {
+		s.AddResource(&sdk.Resource{URI: "trumae://strategies/" + st.Slug, Name: st.Slug, Title: st.Name, MIMEType: markdownMIME}, read)
+	}
+	for _, a := range articles {
+		s.AddResource(&sdk.Resource{URI: "trumae://articles/" + a.Key, Name: a.Key, Title: a.Title, Description: a.Definition, MIMEType: markdownMIME}, read)
+	}
+	return nil
 }

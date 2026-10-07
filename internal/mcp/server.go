@@ -20,24 +20,58 @@ import (
 	"github.com/trumae/goboss/bossmcp/internal/site"
 )
 
-const instructions = `BOSSMCP exposes the content of BOSS (trumae.tech), a reference site for
-option strategies on crypto venues (Deribit, OKX, Bybit): ~58 strategies,
-knowledge-base articles on options concepts and Greeks, and a glossary.
-Use trumae_search or trumae_list_strategies to find a strategy and
-trumae_get_strategy to read it; trumae_get_concept and trumae_get_glossary
-explain terms. Every tool takes an optional lang (en, es, pt). The content
-is educational, not investment advice.
+const instructions = `BOSSMCP connects you to BOSS (trumae.tech), a reference on option
+strategies for crypto venues (Deribit, OKX, Bybit), and, behind the
+user's explicit approval, to the user's own venue accounts.
 
-account_list_accounts shows the one account per venue BOSSMCP acts
-through; venue_get_positions, venue_get_balances and venue_list_orders read
-it. Anything that changes state (account_set_default, venue_place_order,
-venue_cancel_order, venue_amend_order) asks the user in a desktop
-notification first, with a preview, and fails with consent_denied or
-consent_timeout if they don't approve; don't retry a denied action unless
-the user asks you to. Orders are limit only, in the venue's own units:
-on Deribit an option's amount is in the coin (0.1 = 0.1 BTC) and its
-price in coin (0.0125), not USD. Only Deribit is supported, and orders
-only go to testnet accounts.`
+Start with bossmcp_status when a task may trade: it says which venues
+can trade, through which default account, on which networks, and
+whether the BOSS site is reachable.
+
+Learn: trumae_search or trumae_list_strategies, then trumae_get_strategy.
+trumae_get_concept and trumae_get_glossary explain terms. Content tools
+take lang (en, es, pt). Markdown links point to trumae:// resources.
+
+Market: market_list_markets, market_list_expiries, then market_get_chain
+or market_get_quote give real instrument names and prices. This data is
+the venues' MAINNET; testnet uses similar names at different prices.
+
+Account, read-only, no approval: account_list_accounts,
+venue_get_balances, venue_get_positions, venue_list_orders. You only
+ever see each venue's default account.
+
+Changes (account_set_default, venue_place_order, venue_amend_order,
+venue_cancel_order) show the user a preview in a desktop notification,
+and nothing happens unless they click Approve. Rules:
+- Before calling one, state exactly what you will send (venue,
+  instrument, side, amount, limit price) and get the user's agreement in
+  the conversation. The notification is the last check, not the first.
+- Orders are limit only, in the venue's units: on Deribit an option's
+  amount is in the coin (0.1 = 0.1 BTC) and its price in coin (0.0125),
+  not USD. Take prices from the market tools' price_unit fields.
+- One call is one action and one approval. Place a multi-leg strategy
+  leg by leg; if a leg is rejected or fails, stop and tell the user which
+  legs are live. Don't continue or undo on your own.
+- Never retry an action the user rejected or let time out, unless they
+  ask you to.
+
+Errors are JSON {code, message}:
+- invalid_argument, not_found: fix the input. Arguments that break a
+  tool's schema come back as "validating arguments: ...".
+- consent_denied: the user said no. consent_timeout: no answer in time.
+  consent_unavailable: BOSSMCP has no way to ask (no notifications, no
+  display). In all three, nothing changed.
+- paused: the user paused AI access. Stop until they resume it.
+- no_account: no account set up for that venue; the user adds one from
+  the BOSSMCP tray icon.
+- mainnet_disabled: this version only sends orders to testnet accounts.
+- venue_unsupported: no trading on that venue yet (only Deribit).
+- venue_error: the venue rejected the request (tick size, funds, unknown
+  order...); the message says why.
+- site_unavailable: the BOSS site didn't answer. Content and market
+  tools need it; account and order tools don't.
+
+The content is educational, not investment advice.`
 
 // Config is what NewServer wires the tools to.
 type Config struct {
@@ -64,8 +98,11 @@ func NewServer(cfg Config) *sdk.Server {
 	s := sdk.NewServer(&sdk.Implementation{Name: "bossmcp", Title: "BOSSMCP", Version: cfg.Version},
 		&sdk.ServerOptions{Instructions: instructions})
 	env := &toolEnv{audit: cfg.Audit, pause: cfg.Pause}
+	addStatusTool(s, cfg, env)
 	addConsultTools(s, cfg.Site, cfg.Lang, env)
+	addMarketTools(s, cfg.Site, env)
 	addResources(s, cfg.Site, cfg.Lang, cfg.Pause)
+	addPrompts(s)
 	if cfg.Accounts != nil {
 		addAccountTools(s, cfg.Accounts, cfg.Consent, env)
 		if cfg.Trading != nil {

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trumae/goboss/bossmcp/internal/secrets"
@@ -150,11 +151,16 @@ func venueErr(err error) error {
 
 func validNumber(f float64) bool { return f > 0 && !math.IsInf(f, 0) && !math.IsNaN(f) }
 
+type edits = map[string]func(*jsonschema.Schema)
+
+var venueEnum = oneOf(secrets.Venues...)
+
 func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *Trading, env *toolEnv) {
 	ro := &sdk.ToolAnnotations{ReadOnlyHint: true}
 	mut := &sdk.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(true)}
 
 	addTool(s, env, &sdk.Tool{Name: "venue_get_positions", Annotations: ro,
+		InputSchema: schemaFor[venueIn](edits{"venue": venueEnum}),
 		Description: "Open option positions on the venue's default account."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in venueIn) (*sdk.CallToolResult, positionsOut, error) {
 			ss, err := t.open(accounts, in.Venue, false)
@@ -169,6 +175,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 		})
 
 	addTool(s, env, &sdk.Tool{Name: "venue_get_balances", Annotations: ro,
+		InputSchema: schemaFor[venueIn](edits{"venue": venueEnum}),
 		Description: "Per-currency equity, balance, available funds and margin on the venue's default account."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in venueIn) (*sdk.CallToolResult, balancesOut, error) {
 			ss, err := t.open(accounts, in.Venue, false)
@@ -191,6 +198,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 		})
 
 	addTool(s, env, &sdk.Tool{Name: "venue_list_orders", Annotations: ro,
+		InputSchema: schemaFor[listOrdersIn](edits{"venue": venueEnum, "status": oneOf("open")}),
 		Description: "Open option orders on the venue's default account."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in listOrdersIn) (*sdk.CallToolResult, ordersOut, error) {
 			if in.Status != "" && in.Status != "open" {
@@ -208,6 +216,10 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 		})
 
 	addTool(s, env, &sdk.Tool{Name: "venue_place_order", Annotations: mut,
+		InputSchema: schemaFor[placeIn](edits{
+			"venue": venueEnum, "side": oneOf("buy", "sell"), "order_type": oneOf("limit"),
+			"time_in_force": oneOf(venue.TimesInForce...), "amount": positive, "price": positive,
+		}),
 		Description: "Place a limit order on the venue's default account. The user sees a preview and approves or rejects it in a desktop notification first; nothing is sent without approval. Prices and sizes are in the venue's units (Deribit options: coin, not USD)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in placeIn) (*sdk.CallToolResult, orderOut, error) {
 			if in.OrderType != "" && in.OrderType != "limit" {
@@ -251,6 +263,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 		})
 
 	addTool(s, env, &sdk.Tool{Name: "venue_cancel_order", Annotations: mut,
+		InputSchema: schemaFor[orderIDIn](edits{"venue": venueEnum}),
 		Description: "Cancel an open order on the venue's default account, after the user approves it in a desktop notification."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in orderIDIn) (*sdk.CallToolResult, orderOut, error) {
 			if in.OrderID == "" {
@@ -281,6 +294,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 		})
 
 	addTool(s, env, &sdk.Tool{Name: "venue_amend_order", Annotations: mut,
+		InputSchema: schemaFor[amendIn](edits{"venue": venueEnum, "amount": positive, "price": positive}),
 		Description: "Change an open order's size and/or limit price on the venue's default account, after the user approves a preview in a desktop notification."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in amendIn) (*sdk.CallToolResult, orderOut, error) {
 			if in.OrderID == "" {

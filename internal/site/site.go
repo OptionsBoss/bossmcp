@@ -176,3 +176,26 @@ func IsNotFound(err error) bool {
 	var e *api.Error
 	return errors.As(err, &e) && e.Code == api.CodeNotFound
 }
+
+// Markets, Expiries and Chain are the live market structure an agent
+// needs to name an instrument; like Quote, never cached.
+func (c *Client) Markets(ctx context.Context) ([]api.Market, error) {
+	var out api.MarketList
+	err := c.get(ctx, "markets", nil, &out, false)
+	return out.Markets, err
+}
+
+func (c *Client) Expiries(ctx context.Context, exchange, currency string) (api.ExpiryList, error) {
+	var out api.ExpiryList
+	err := c.get(ctx, "expiries", url.Values{"exchange": {exchange}, "currency": {currency}}, &out, false)
+	return out, err
+}
+
+func (c *Client) Chain(ctx context.Context, exchange, currency, date string) (api.Chain, error) {
+	var out api.Chain
+	err := c.get(ctx, "chain", url.Values{"exchange": {exchange}, "currency": {currency}, "expiry": {date}}, &out, false)
+	return out, err
+}
+
+// URL is the site this client reads.
+func (c *Client) URL() string { return c.base }

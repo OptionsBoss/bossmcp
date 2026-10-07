@@ -101,7 +101,7 @@ func BuildPreview(ctx context.Context, src QuoteSource, venueName string, networ
 	// USD per unit of price: the coin's USD value for an inverse option,
 	// 1 for one already priced in a USD stablecoin.
 	usd := q.Underlying
-	if isUSD(unit) {
+	if IsUSD(unit) {
 		usd = 1
 	}
 	m := &Market{
@@ -131,4 +131,6 @@ func BuildPreview(ctx context.Context, src QuoteSource, venueName string, networ
 	return pv
 }
 
-func isUSD(unit string) bool { return unit == "USD" || unit == "USDC" || unit == "USDT" }
+// IsUSD reports whether a price unit is a dollar (or dollar stablecoin),
+// i.e. a USD figure needs no conversion to it.
+func IsUSD(unit string) bool { return unit == "USD" || unit == "USDC" || unit == "USDT" }

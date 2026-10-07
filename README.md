@@ -124,16 +124,38 @@ and secret. OKX also needs its passphrase.
 
 | Tool | What it does | Asks you first? |
 |---|---|---|
+| `bossmcp_status` | What BOSSMCP can do right now: venues it can trade, each venue's default account and network, whether orders may go to mainnet, the consent timeout, and whether the BOSS site answers | No |
 | `trumae_list_strategies`, `trumae_get_strategy`, `trumae_search`, `trumae_get_concept`, `trumae_list_articles`, `trumae_get_glossary` | BOSS content, in en/es/pt | No |
+| `market_list_markets`, `market_list_expiries`, `market_get_chain`, `market_get_quote` | Live market structure from the BOSS site: venues and underlyings, expiry dates, an expiry's chain around the money, one instrument's book. Prices come in the unit an order takes (BTC on Deribit) and in USD. This is **mainnet** data | No |
 | `account_list_accounts` | Your default account per venue | No |
 | `account_set_default` | Switch a venue's default account | **Yes** |
 | `venue_get_positions`, `venue_get_balances`, `venue_list_orders` | Read the default account | No |
 | `venue_place_order`, `venue_amend_order` | Limit orders only, with a preview and a "Details" button | **Yes** |
 | `venue_cancel_order` | Cancel an open order | **Yes** |
 
-Content is also available as `trumae://strategies/{slug}`,
-`trumae://articles/{group}/{slug}`, `trumae://concepts/{key}` and
-`trumae://glossary/{term}` resources.
+Content is also available as resources: every strategy and article is
+listed by name (`trumae://strategies/{slug}`, `trumae://articles/{group}/{slug}`),
+so your client can attach them. `trumae://concepts/{key}` and
+`trumae://glossary/{term}` work too.
+
+Tool arguments are typed: venues, sides, order types, time-in-force and
+languages are enums, and sizes and prices must be positive. A malformed
+call is refused before it reaches BOSSMCP, with a message that names the
+field. On connect, the AI also receives instructions: the recommended
+flow, the rules it must follow before anything that changes state, and
+what each error code means.
+
+### Prompts
+
+BOSSMCP also offers ready-made requests. Clients that support MCP prompts
+list them; Claude Code, for instance, shows them as slash commands named
+`/mcp__bossmcp__<prompt>`:
+
+| Prompt | Arguments | What it does |
+|---|---|---|
+| `explain_strategy` | `strategy`, `lang?` | Explains a strategy from BOSS's content: when to use it, legs, risk and reward. Never touches your account |
+| `review_account` | `venue?` | Summarizes balances, positions and open orders, and flags anything that needs attention. Read only |
+| `plan_strategy_orders` | `strategy`, `venue?`, `currency?`, `expiry?`, `size?` | Turns a strategy into concrete, priced limit orders, waits for your go-ahead in the chat, then places them one leg at a time, one approval each |
 
 Order sizes and prices are in **the venue's own units**. On Deribit, an
 option's amount is in the coin (`0.1` = 0.1 BTC) and its price is in coin
@@ -169,7 +191,7 @@ default for every answer, and for BOSSMCP's own menus and prompts.
 ### 3. Check your account
 
 > *"How does my Deribit account look? Balances, open positions and
-> orders."*
+> orders."* (or run the `review_account` prompt)
 
 The AI calls `account_list_accounts`, then `venue_get_balances`,
 `venue_get_positions` and `venue_list_orders` with `{"venue": "deribit"}`.
@@ -229,14 +251,25 @@ shows the order being cancelled. One approval covers exactly one action.
 
 > *"Set up a small bull call spread on BTC for this Friday on Deribit
 > testnet. Show me the legs and prices first."*
+>
+> or run the `plan_strategy_orders` prompt with strategy `bull call spread`,
+> expiry `2026-10-09` and size `0.1`.
 
-The AI reads the strategy (`trumae_get_strategy {"slug":
-"bull-call-spread"}`): buy a call, sell a higher-strike call, same expiry.
-It proposes the instruments, sizes and limit prices for you to agree to.
-Then it calls `venue_place_order` once per leg, and you get **one
-notification per leg**, one after the other, never an "approve all". If
-you reject the second leg, the first stays as it is, and the AI is told
-so.
+1. `bossmcp_status` confirms Deribit trading and your default testnet
+   account.
+2. `trumae_get_strategy {"slug": "bull-call-spread"}` gives the
+   structure: buy a call, sell a higher-strike call, same expiry.
+3. `market_list_expiries` finds Friday's date. `market_get_chain`
+   returns the strikes around the money with real instrument names and
+   prices, e.g. `BTC-9OCT26-84500-C` bid 0.0155 / ask 0.0170 BTC.
+4. The AI shows you a table with each leg's instrument, side, size and
+   limit price (in BTC and USD), plus the spread's net cost, maximum gain
+   and loss, and breakevens. It reminds you these are mainnet prices and
+   testnet's may differ. Then it **waits for your go-ahead**.
+5. It calls `venue_place_order` once per leg, and you get **one
+   notification per leg**, one after the other, never an "approve all".
+   If you reject the second leg, the AI stops, tells you the first is
+   live, and doesn't undo it on its own.
 
 ### 7. Pausing
 

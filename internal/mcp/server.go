@@ -36,6 +36,20 @@ Market: market_list_markets, market_list_expiries, then market_get_chain
 or market_get_quote give real instrument names and prices. This data is
 the venues' MAINNET; testnet uses similar names at different prices.
 
+Paper (simulation, never trades): paper_analyze gives a structure's P&L,
+Greeks, max profit/loss, breakevens, probability of profit, margin and
+signals (a tested short leg, high margin use, gamma near expiry, most of
+the profit captured); paper_suggest_adjustments prices rolls and
+adjustments against keeping or closing. Both take hypothetical legs, a
+real position (legs with fill prices from venue_get_positions), or the
+position an earlier call returned.
+
+Show, don't only tell: content, market and paper answers carry a url to
+the BOSS site page that shows it live (payoff chart, Greeks, costs,
+paper trading). trumae_page_url builds any other, already set up: a
+strategy page on a venue/expiry/strike, the scanner with filters, a
+dashboard. Offer the link whenever a chart or table would help the user.
+
 Account, read-only, no approval: account_list_accounts,
 venue_get_balances, venue_get_positions, venue_list_orders. You only
 ever see each venue's default account.
@@ -100,7 +114,9 @@ func NewServer(cfg Config) *sdk.Server {
 	env := &toolEnv{audit: cfg.Audit, pause: cfg.Pause}
 	addStatusTool(s, cfg, env)
 	addConsultTools(s, cfg.Site, cfg.Lang, env)
-	addMarketTools(s, cfg.Site, env)
+	addMarketTools(s, cfg.Site, cfg.Lang, env)
+	addLinkTool(s, cfg.Site, cfg.Lang, env)
+	addPaperTools(s, cfg.Site, cfg.Lang, env)
 	addResources(s, cfg.Site, cfg.Lang, cfg.Pause)
 	addPrompts(s)
 	if cfg.Accounts != nil {

@@ -132,8 +132,9 @@ func TestListToolsIsTheReadOnlySet(t *testing.T) {
 	}
 	slices.Sort(names)
 	want := []string{"bossmcp_status", "market_get_chain", "market_get_quote", "market_list_expiries", "market_list_markets",
+		"paper_analyze", "paper_suggest_adjustments",
 		"trumae_get_concept", "trumae_get_glossary", "trumae_get_strategy",
-		"trumae_list_articles", "trumae_list_strategies", "trumae_search"}
+		"trumae_list_articles", "trumae_list_strategies", "trumae_page_url", "trumae_search"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools = %v, want %v", names, want)
 	}
@@ -154,7 +155,7 @@ func TestToolsProxyTheSite(t *testing.T) {
 	}
 	var res searchOut
 	call(t, cs, "trumae_search", map[string]any{"query": "lancamento"}, &res)
-	if !slices.ContainsFunc(res.Results, func(r api.SearchResult) bool { return r.Key == "short-call" }) {
+	if !slices.ContainsFunc(res.Results, func(r searchResultOut) bool { return r.Key == "short-call" }) {
 		t.Fatalf("search = %+v", res.Results)
 	}
 	var arts listArticlesOut

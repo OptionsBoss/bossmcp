@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -199,3 +200,63 @@ func (c *Client) Chain(ctx context.Context, exchange, currency, date string) (ap
 
 // URL is the site this client reads.
 func (c *Client) URL() string { return c.base }
+
+// PaperInput is the position a paper call prices: Position (the site's
+// paper format, from an earlier analysis) or Legs to price as if opened
+// now. Never cached: it's live pricing, and the site keeps nothing.
+type PaperInput struct {
+	Position    json.RawMessage
+	Exchange    string
+	Currency    string
+	Legs        []api.PaperLegInput
+	Qty         float64
+	Collateral  float64
+	MarginModel string
+	Lang        string
+}
+
+func (in PaperInput) query() url.Values {
+	q := url.Values{}
+	if in.Lang != "" {
+		q.Set("lang", in.Lang)
+	}
+	if len(in.Position) > 0 {
+		q.Set("p", string(in.Position))
+		return q
+	}
+	legs, _ := json.Marshal(in.Legs)
+	q.Set("exchange", in.Exchange)
+	q.Set("currency", in.Currency)
+	q.Set("legs", string(legs))
+	if in.Qty > 0 {
+		q.Set("qty", strconv.FormatFloat(in.Qty, 'f', -1, 64))
+	}
+	if in.Collateral > 0 {
+		q.Set("collateral", strconv.FormatFloat(in.Collateral, 'f', -1, 64))
+		q.Set("margin_model", in.MarginModel)
+	}
+	return q
+}
+
+// PaperAnalyze is the site's paper trading analysis of one position.
+func (c *Client) PaperAnalyze(ctx context.Context, in PaperInput) (api.PaperAnalysis, error) {
+	var out api.PaperAnalysis
+	err := c.get(ctx, "paper/analyze", in.query(), &out, false)
+	return out, err
+}
+
+// PaperAdjust is the site's roll (mode "roll") or adjust panel for one
+// position, as data. slug names the strategy the position is, when known.
+func (c *Client) PaperAdjust(ctx context.Context, in PaperInput, mode, slug string, limit int) (api.PaperAdjustments, error) {
+	q := in.query()
+	q.Set("mode", mode)
+	if slug != "" {
+		q.Set("slug", slug)
+	}
+	if limit > 0 {
+		q.Set("limit", strconv.Itoa(limit))
+	}
+	var out api.PaperAdjustments
+	err := c.get(ctx, "paper/adjust", q, &out, false)
+	return out, err
+}

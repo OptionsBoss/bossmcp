@@ -65,8 +65,9 @@ This is an explanation only: do not call any venue_* or account_* tool.`, a["str
 
 1. Call bossmcp_status and say which account and network you are looking at.
 2. Call venue_get_balances, venue_get_positions and venue_list_orders for %s.
-3. Summarize: equity and available funds per currency; each open position with its size, average price and unrealized P&L; each open order. Use market_get_quote where a current price helps, and remember market data is mainnet if the account is testnet.
-4. Point out anything that needs attention (orders far from the market, positions near expiry, margin use).
+3. Summarize: equity and available funds per currency; each open position with its size, average price and unrealized P&L; each open order.
+4. Run paper_analyze on the open option positions and report its signals -- tested legs, margin use, gamma near expiry, profit captured. Each position is a leg with ratio 1, its fill price (average_price_usd) and side (direction buy/sell), with qty set to its size; positions of the same size that form one structure (e.g. both legs of a strangle) can go together as one call. Add collateral_usd (the account's equity in USD) for the margin signal. Remember market data is mainnet if the account is testnet.
+5. Point out anything that needs attention, and give the paper_analyze url so I can see it on the BOSS site. If a signal fired, offer to price alternatives with paper_suggest_adjustments.
 
 Read only: do not call venue_place_order, venue_amend_order, venue_cancel_order or account_set_default.`, v, v), nil
 		},
@@ -98,7 +99,7 @@ Read only: do not call venue_place_order, venue_amend_order, venue_cancel_order 
 1. Call bossmcp_status: check that %s trading is supported, which default account and network you will use, and which networks orders may go to. Stop and tell me if anything blocks it.
 2. Read the strategy's legs with trumae_get_strategy (trumae_search first if needed).
 3. Pick the expiry with market_list_expiries and the strikes with market_get_chain. Use the price_unit fields for limit prices.
-4. Show me a table: leg, instrument, side, amount, limit price (in price_unit and USD), and the strategy's net cost or credit, maximum gain, maximum loss and breakevens at those prices. If the account is testnet, say that these prices are mainnet's and testnet's may differ.
+4. Run paper_analyze on those legs (strategy set to the slug) and show me a table: leg, instrument, side, amount, limit price (in price_unit and USD), plus the net cost or credit, maximum gain, maximum loss, breakevens and probability of profit it reports. Give its url (opens the plan in BOSS's paper trading) and the strategy page url from trumae_page_url. If the account is testnet, say that these prices are mainnet's and testnet's may differ.
 5. Wait for my explicit go-ahead in this conversation. Do not place anything before it.
 6. Then call venue_place_order once per leg, one at a time; I approve each in a desktop notification. If a leg is rejected, times out or fails, stop immediately and tell me which legs are live. Don't continue or undo on your own.`,
 				a["strategy"], v, ccy, optClause(" for expiry ", a["expiry"]), optClause(", size ", a["size"]), v), nil

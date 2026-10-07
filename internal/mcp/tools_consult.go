@@ -46,16 +46,50 @@ type getGlossaryIn struct {
 	langArg
 }
 
+// Every piece of content comes back with the URL of the site page that
+// shows it (links.go): the agent can send the user there when the live
+// page -- payoff chart, Greeks, costs -- explains more than text.
+
+type strategySummaryOut struct {
+	api.StrategySummary
+	URL string `json:"url" jsonschema:"the BOSS site page for this, in the requested language"`
+}
+
+type strategyOut struct {
+	api.Strategy
+	URL string `json:"url" jsonschema:"the strategy's live page on the BOSS site (payoff, Greeks, costs); trumae_page_url sets venue/expiry/strike"`
+}
+
+type articleSummaryOut struct {
+	api.ArticleSummary
+	URL string `json:"url" jsonschema:"the BOSS site page for this, in the requested language"`
+}
+
+type articleOut struct {
+	api.Article
+	URL string `json:"url" jsonschema:"the article on the BOSS site, with its live widget"`
+}
+
+type glossaryOut struct {
+	api.GlossaryEntry
+	URL string `json:"url" jsonschema:"the article explaining the term, or the site's A-Z glossary"`
+}
+
+type searchResultOut struct {
+	api.SearchResult
+	URL string `json:"url" jsonschema:"the BOSS site page for this, in the requested language"`
+}
+
 type listStrategiesOut struct {
-	Strategies []api.StrategySummary `json:"strategies"`
+	Strategies []strategySummaryOut `json:"strategies"`
 }
 
 type listArticlesOut struct {
-	Articles []api.ArticleSummary `json:"articles"`
+	Articles []articleSummaryOut `json:"articles"`
 }
 
 type searchOut struct {
-	Results []api.SearchResult `json:"results"`
+	Results []searchResultOut `json:"results"`
 }
 
 var langEnum = map[string]func(*jsonschema.Schema){"lang": oneOf(api.Langs...)}
@@ -102,6 +136,7 @@ func toURIs(md string) string {
 
 func addConsultTools(s *sdk.Server, src *site.Client, defLang string, env *toolEnv) {
 	ro := &sdk.ToolAnnotations{ReadOnlyHint: true}
+	l := newLinks(src)
 
 	addTool(s, env, &sdk.Tool{Name: "trumae_list_strategies", Annotations: ro,
 		InputSchema: schemaFor[langArg](langEnum),
@@ -115,23 +150,27 @@ func addConsultTools(s *sdk.Server, src *site.Client, defLang string, env *toolE
 			if err != nil {
 				return nil, listStrategiesOut{}, siteErr(err)
 			}
-			return nil, listStrategiesOut{Strategies: list}, nil
+			out := listStrategiesOut{Strategies: make([]strategySummaryOut, len(list))}
+			for i, st := range list {
+				out.Strategies[i] = strategySummaryOut{st, l.page(lang, st.Path, nil)}
+			}
+			return nil, out, nil
 		})
 
 	addTool(s, env, &sdk.Tool{Name: "trumae_get_strategy", Annotations: ro,
 		InputSchema: schemaFor[getStrategyIn](langEnum),
 		Description: "Get one option strategy's full reference text: description, setup, legs, context, risk profile, pros/cons, effect of time and volatility, related strategies, plus the whole thing as markdown."},
-		func(ctx context.Context, _ *sdk.CallToolRequest, in getStrategyIn) (*sdk.CallToolResult, api.Strategy, error) {
+		func(ctx context.Context, _ *sdk.CallToolRequest, in getStrategyIn) (*sdk.CallToolResult, strategyOut, error) {
 			lang, err := resolveLang(in.Lang, defLang)
 			if err != nil {
-				return nil, api.Strategy{}, err
+				return nil, strategyOut{}, err
 			}
 			st, err := src.Strategy(ctx, in.Slug, lang)
 			if err != nil {
-				return nil, api.Strategy{}, siteErr(err)
+				return nil, strategyOut{}, siteErr(err)
 			}
 			st.Markdown = toURIs(st.Markdown)
-			return nil, st, nil
+			return nil, strategyOut{st, l.page(lang, st.Path, nil)}, nil
 		})
 
 	addTool(s, env, &sdk.Tool{Name: "trumae_search", Annotations: ro,
@@ -146,23 +185,31 @@ func addConsultTools(s *sdk.Server, src *site.Client, defLang string, env *toolE
 			if err != nil {
 				return nil, searchOut{}, siteErr(err)
 			}
-			return nil, searchOut{Results: res}, nil
+			out := searchOut{Results: make([]searchResultOut, len(res))}
+			for i, r := range res {
+				path := r.Path
+				if path == "" { // glossary terms have no page of their own
+					path = "/glossary"
+				}
+				out.Results[i] = searchResultOut{r, l.page(lang, path, nil)}
+			}
+			return nil, out, nil
 		})
 
 	addTool(s, env, &sdk.Tool{Name: "trumae_get_concept", Annotations: ro,
 		InputSchema: schemaFor[getConceptIn](langEnum),
 		Description: "Get the knowledge-base article explaining an options concept, as markdown."},
-		func(ctx context.Context, _ *sdk.CallToolRequest, in getConceptIn) (*sdk.CallToolResult, api.Article, error) {
+		func(ctx context.Context, _ *sdk.CallToolRequest, in getConceptIn) (*sdk.CallToolResult, articleOut, error) {
 			lang, err := resolveLang(in.Lang, defLang)
 			if err != nil {
-				return nil, api.Article{}, err
+				return nil, articleOut{}, err
 			}
 			art, err := src.Article(ctx, in.Key, lang)
 			if err != nil {
-				return nil, api.Article{}, siteErr(err)
+				return nil, articleOut{}, siteErr(err)
 			}
 			art.Markdown = toURIs(art.Markdown)
-			return nil, art, nil
+			return nil, articleOut{art, l.page(lang, art.Path, nil)}, nil
 		})
 
 	addTool(s, env, &sdk.Tool{Name: "trumae_list_articles", Annotations: ro,
@@ -177,22 +224,30 @@ func addConsultTools(s *sdk.Server, src *site.Client, defLang string, env *toolE
 			if err != nil {
 				return nil, listArticlesOut{}, siteErr(err)
 			}
-			return nil, listArticlesOut{Articles: list}, nil
+			out := listArticlesOut{Articles: make([]articleSummaryOut, len(list))}
+			for i, a := range list {
+				out.Articles[i] = articleSummaryOut{a, l.page(lang, a.Path, nil)}
+			}
+			return nil, out, nil
 		})
 
 	addTool(s, env, &sdk.Tool{Name: "trumae_get_glossary", Annotations: ro,
 		InputSchema: schemaFor[getGlossaryIn](langEnum),
 		Description: "Look up a glossary term's short definition, plus the article that explains it in depth when there is one."},
-		func(ctx context.Context, _ *sdk.CallToolRequest, in getGlossaryIn) (*sdk.CallToolResult, api.GlossaryEntry, error) {
+		func(ctx context.Context, _ *sdk.CallToolRequest, in getGlossaryIn) (*sdk.CallToolResult, glossaryOut, error) {
 			lang, err := resolveLang(in.Lang, defLang)
 			if err != nil {
-				return nil, api.GlossaryEntry{}, err
+				return nil, glossaryOut{}, err
 			}
 			g, err := src.Glossary(ctx, in.Term, lang)
 			if err != nil {
-				return nil, api.GlossaryEntry{}, siteErr(err)
+				return nil, glossaryOut{}, siteErr(err)
 			}
 			g.Markdown = toURIs(g.Markdown)
-			return nil, g, nil
+			path := "/glossary"
+			if g.Related != nil {
+				path = g.Related.Path
+			}
+			return nil, glossaryOut{g, l.page(lang, path, nil)}, nil
 		})
 }

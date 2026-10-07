@@ -126,6 +126,9 @@ and secret. OKX also needs its passphrase.
 |---|---|---|
 | `bossmcp_status` | What BOSSMCP can do right now: venues it can trade, each venue's default account and network, whether orders may go to mainnet, the consent timeout, and whether the BOSS site answers | No |
 | `trumae_list_strategies`, `trumae_get_strategy`, `trumae_search`, `trumae_get_concept`, `trumae_list_articles`, `trumae_get_glossary` | BOSS content, in en/es/pt | No |
+| `trumae_page_url` | A link to the BOSS site page that shows it live, already set up: a strategy page on a venue, expiry and strike, the scanner with filters, a dashboard, an article. Content, market and paper answers also carry their own `url` | No |
+| `paper_analyze` | BOSS's paper trading analysis of a structure: P&L if closed now, Greeks, max profit/loss, breakevens, probability of profit, margin, and **signals** (tested short leg, high margin use, gamma near expiry, most of the profit captured). Hypothetical legs, a real position with its fills, or an earlier result. Its `url` opens it in the site's paper trading | No (simulation) |
+| `paper_suggest_adjustments` | Prices the alternatives, adjustments (close or move a leg, add a wing, convert into a strategy, delta-hedge) or rolls to later expiries, against keeping and closing: trades, cost and the position each leaves | No (simulation) |
 | `market_list_markets`, `market_list_expiries`, `market_get_chain`, `market_get_quote` | Live market structure from the BOSS site: venues and underlyings, expiry dates, an expiry's chain around the money, one instrument's book. Prices come in the unit an order takes (BTC on Deribit) and in USD. This is **mainnet** data | No |
 | `account_list_accounts` | Your default account per venue | No |
 | `account_set_default` | Switch a venue's default account | **Yes** |
@@ -271,7 +274,48 @@ shows the order being cancelled. One approval covers exactly one action.
    If you reject the second leg, the AI stops, tells you the first is
    live, and doesn't undo it on its own.
 
-### 7. Pausing
+### 7. Signals on a position, and what to do about them
+
+> *"Analyze my Deribit positions. Anything I should look at?"* (or the
+> `review_account` prompt)
+
+The AI reads `venue_get_positions` and passes them to `paper_analyze`
+as legs with their fill prices, plus your collateral. It reports what
+BOSS's paper trading reports: P&L if closed now, Greeks, max
+profit/loss, breakevens, probability of profit, margin use, and the
+**signals**, e.g. *"Tested leg: BTC-9OCT26-90000-P, with a delta of
+-0.62 (above 0.35 in absolute value)."* Signals are facts that often
+lead traders to adjust, never advice.
+
+> *"What could I do about it?"*
+
+`paper_suggest_adjustments` prices the alternatives against keeping the
+position and closing it: closing or moving the tested leg, adding a
+wing, turning it into another catalog strategy, a delta hedge with a
+perpetual or future, or rolls to later expiries. Each one comes with its
+trades, cost and the position it leaves. The efficient ones come first:
+nothing else beats them on cost, max loss and probability of profit at
+once. Nothing is traded. If you then want one, the AI places it with
+`venue_place_order`, one approval per leg.
+
+Every paper answer carries a `url`. It opens that exact position in the
+BOSS site's paper trading page, imported into your browser, with live
+charts and the same Roll/Adjust panel.
+
+### 8. "Show me"
+
+> *"Show me that iron condor on Friday's expiry."*
+
+`trumae_page_url {"page": "strategy", "slug": "short-iron-condor",
+"exchange": "deribit", "currency": "BTC", "expiry": "2026-10-09",
+"strike": 85000}` returns the strategy page set to that venue, expiry
+and strike, in your language, e.g.
+`https://trumae.tech/pt/strategy/short-iron-condor?currency=BTC&exchange=deribit&expiry=1791532800&strike=85000`.
+The page shows the live payoff chart, Greeks and the cost to put it on.
+The AI is told to offer links like this whenever a chart beats a
+paragraph.
+
+### 9. Pausing
 
 Click **Pause AI** in the tray. For the next hour, or until you click it
 again, every request answers:
@@ -282,7 +326,7 @@ again, every request answers:
 
 That covers reads too. A well-behaved assistant stops and tells you.
 
-### 8. Switch which account the AI uses
+### 10. Switch which account the AI uses
 
 > *"Use my 'hedge' Deribit account from now on."*
 

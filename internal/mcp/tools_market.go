@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"math"
+	"net/url"
 	"slices"
 	"time"
 
@@ -123,6 +124,7 @@ type chainOut struct {
 	IndexUSD    float64       `json:"index_usd"`
 	Rows        []chainRowOut `json:"rows"`
 	OmittedRows int           `json:"omitted_rows" jsonschema:"strikes further from the forward than strikes_around; ask for more if needed"`
+	URL         string        `json:"url" jsonschema:"the venue/underlying's dashboard on the BOSS site, opened on this expiry"`
 	Note        string        `json:"note"`
 }
 
@@ -138,8 +140,9 @@ type quoteOut struct {
 	Note          string  `json:"note"`
 }
 
-func addMarketTools(s *sdk.Server, src *site.Client, env *toolEnv) {
+func addMarketTools(s *sdk.Server, src *site.Client, defLang string, env *toolEnv) {
 	ro := &sdk.ToolAnnotations{ReadOnlyHint: true}
+	l := newLinks(src)
 	venueField := edits{"venue": oneOf(secrets.Venues...)}
 
 	addTool(s, env, &sdk.Tool{Name: "market_list_markets", Annotations: ro,
@@ -193,6 +196,7 @@ func addMarketTools(s *sdk.Server, src *site.Client, env *toolEnv) {
 			out := chainOut{
 				Venue: in.Venue, Currency: in.Currency, Date: c.Date, ForwardUSD: c.ForwardUSD, IndexUSD: c.IndexUSD,
 				Rows: []chainRowOut{}, OmittedRows: len(c.Rows) - len(rows), Note: marketNote,
+				URL: l.page(defLang, "/dashboard", url.Values{"exchange": {in.Venue}, "currency": {in.Currency}, "expiry": {unix(c.Expiry)}}),
 			}
 			for _, r := range rows {
 				row := chainRowOut{Strike: r.Strike}

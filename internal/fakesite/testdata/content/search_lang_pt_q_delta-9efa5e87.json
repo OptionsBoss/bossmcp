@@ -1,0 +1,62 @@
+{
+ "key": "/api/v1/search?lang=pt\u0026q=delta",
+ "status": 200,
+ "body": {
+  "results": [
+   {
+    "kind": "article",
+    "key": "greeks/delta",
+    "name": "Delta",
+    "snippet": "O delta é quanto se espera que o preço de uma opção mude para um movimento de $1 no ativo-objeto: o delta de uma call vai de 0 a 1, o de uma put de −1 a 0, e uma opção no dinheiro fica perto de ±0,5.",
+    "path": "/learn/greeks/delta"
+   },
+   {
+    "kind": "article",
+    "key": "greeks/gamma",
+    "name": "Gamma",
+    "snippet": "O gamma é quanto o delta de uma opção muda para um movimento de $1 no ativo-objeto; é maior para opções no dinheiro perto do vencimento, e é o motivo de os ganhos e perdas de uma opção não serem uma…",
+    "path": "/learn/greeks/gamma"
+   },
+   {
+    "kind": "article",
+    "key": "greeks/position-greeks",
+    "name": "Gregas de uma posição",
+    "snippet": "As gregas de uma posição são o delta, gamma, vega, theta e rho líquidos de uma estratégia: as gregas de cada perna multiplicadas pelo seu tamanho e por +1 se comprada ou −1 se vendida, e então…",
+    "path": "/learn/greeks/position-greeks"
+   },
+   {
+    "kind": "article",
+    "key": "greeks/pnl-attribution",
+    "name": "Atribuição de resultado",
+    "snippet": "A atribuição de resultado divide a variação no valor de uma posição em opções no que o movimento do ativo-objeto explica (delta e gamma), no que a mudança da volatilidade implícita explica (vega), no…",
+    "path": "/learn/greeks/pnl-attribution"
+   },
+   {
+    "kind": "article",
+    "key": "options/volatility-skew",
+    "name": "Skew de volatilidade e risk reversal",
+    "snippet": "O skew de volatilidade é como a volatilidade implícita se inclina entre os strikes de um vencimento, medido em 25 delta: o skew de puts é a IV da put de 25 delta menos a IV no dinheiro, e o risk…",
+    "path": "/learn/options/volatility-skew"
+   },
+   {
+    "kind": "article",
+    "key": "options/volatility-surface",
+    "name": "Superfície de volatilidade",
+    "snippet": "A superfície de volatilidade é a volatilidade implícita ao longo do strike e do vencimento ao mesmo tempo, o smile de cada vencimento disposto ao longo da estrutura a termo; os traders costumam lê-la…",
+    "path": "/learn/options/volatility-surface"
+   },
+   {
+    "kind": "glossary",
+    "key": "delta",
+    "name": "Delta",
+    "snippet": "Quanto se espera que o preço de uma opção se mova por uma alta de $1 no ativo-objeto: entre 0 e +1 para uma call, entre −1 e 0 para uma put. Vender a opção inverte o sinal."
+   },
+   {
+    "kind": "glossary",
+    "key": "gamma",
+    "name": "Gamma",
+    "snippet": "Quanto se espera que o próprio delta mude por uma alta de $1 no ativo-objeto. Positivo para uma opção que você possui, negativo para uma que você vendeu."
+   }
+  ]
+ }
+}

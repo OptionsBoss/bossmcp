@@ -1,0 +1,50 @@
+{
+ "key": "/api/v1/search?lang=en\u0026q=condor",
+ "status": 200,
+ "body": {
+  "results": [
+   {
+    "kind": "strategy",
+    "key": "long-call-condor",
+    "name": "Long Call Condor",
+    "snippet": "Buying a lower call, selling two calls at the next two strikes up, and buying a higher call, to profit from the underlying settling in the middle range.",
+    "path": "/strategy/long-call-condor"
+   },
+   {
+    "kind": "strategy",
+    "key": "short-call-condor",
+    "name": "Short Call Condor",
+    "snippet": "The mirror image of the long call condor: selling the wings and buying the body, profiting when the underlying finishes outside the middle range.",
+    "path": "/strategy/short-call-condor"
+   },
+   {
+    "kind": "strategy",
+    "key": "long-put-condor",
+    "name": "Long Put Condor",
+    "snippet": "The put-only equivalent of the long call condor: buying a lower put, selling two puts at the next two strikes up, and buying a higher put.",
+    "path": "/strategy/long-put-condor"
+   },
+   {
+    "kind": "strategy",
+    "key": "short-put-condor",
+    "name": "Short Put Condor",
+    "snippet": "The put-only equivalent of the short call condor: selling the wings and buying the body, profiting when the underlying finishes outside the middle range.",
+    "path": "/strategy/short-put-condor"
+   },
+   {
+    "kind": "strategy",
+    "key": "short-iron-condor",
+    "name": "Short Iron Condor",
+    "snippet": "Selling a put spread below the market and a call spread above it, collecting a net credit that is kept in full if the underlying stays between the two short strikes.",
+    "path": "/strategy/short-iron-condor"
+   },
+   {
+    "kind": "strategy",
+    "key": "long-iron-condor",
+    "name": "Long Iron Condor",
+    "snippet": "Buying a put spread below the market and a call spread above it, paying a net debit that pays out if the underlying moves outside the two long strikes.",
+    "path": "/strategy/long-iron-condor"
+   }
+  ]
+ }
+}

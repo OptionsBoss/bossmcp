@@ -7,32 +7,31 @@ import (
 	"time"
 
 	api "github.com/OptionsBoss/boss-api"
-	"github.com/trumae/goboss/internal/domain"
-	"github.com/trumae/goboss/internal/pool"
 )
 
-// chainPool: deribit BTC, one expiry, strikes 90k..110k every 5k (calls),
+// chainQuotes: deribit BTC, one expiry, strikes 90k..110k every 5k (calls),
 // forward $100,000; each call's book is (strike/1e6) BTC bid, +0.001 ask,
-// stored in USD the way ingest stores it (coin x underlying).
-func chainPool(now time.Time) (*pool.Pool, time.Time) {
-	p := pool.New()
+// in USD the way the site's API quotes it (coin x underlying).
+func chainQuotes(now time.Time) ([]api.Quote, time.Time) {
+	var qs []api.Quote
 	exp := now.Add(72 * time.Hour)
 	for k := 90000.0; k <= 110000; k += 5000 {
 		bid := k / 1e6 / 10 // 0.009 .. 0.011 BTC
-		p.Ingest(&domain.OptionQuote{
+		qs = append(qs, api.Quote{
 			Exchange: "deribit", Currency: "BTC", Instrument: "BTC-X-" + time.Duration(k).String() + "-C",
-			Right: domain.Call, Strike: k, Expiry: exp,
-			Bid: bid * 100000, Ask: (bid + 0.001) * 100000, Cost: (bid + 0.0005) * 100000,
+			Right: "call", Strike: k, Expiry: exp,
+			Bid: bid * 100000, Ask: (bid + 0.001) * 100000, Mid: (bid + 0.0005) * 100000,
 			BidSize: 2, AskSize: 3, IV: 50, Underlying: 100000, IndexPrice: 99900, UpdatedAt: now,
+			FeeRate: 0.0003, FeeCap: 0.125,
 		})
 	}
-	return p, exp
+	return qs, exp
 }
 
 func TestMarketTools(t *testing.T) {
 	now := time.Now()
-	p, exp := chainPool(now)
-	cs := connectWith(t, Config{Version: "test", Lang: "en", Site: newSite(t, p)})
+	qs, exp := chainQuotes(now)
+	cs := connectWith(t, Config{Version: "test", Lang: "en", Site: newSite(t, qs)})
 
 	var ms marketsOut
 	call(t, cs, "market_list_markets", nil, &ms)

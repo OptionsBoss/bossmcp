@@ -5,36 +5,28 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"sync/atomic"
+	"strings"
 	"testing"
 	"time"
 
 	api "github.com/OptionsBoss/boss-api"
-	"github.com/trumae/goboss/internal/api/apiserver"
-	"github.com/trumae/goboss/internal/domain"
-	"github.com/trumae/goboss/internal/pool"
-	"github.com/trumae/goboss/internal/strategy"
+
+	"github.com/OptionsBoss/bossmcp/internal/fakesite"
 )
 
-// Tests run the client against the real API handler (internal/api/apiserver) in
-// process -- what trumae.tech serves, minus the network.
-func serve(t *testing.T, p *pool.Pool) (*Client, *atomic.Int64) {
+// Tests run the client against fakesite: the BOSS site's real recorded
+// content answers, and a programmable market.
+func serve(t *testing.T) (*Client, *fakesite.Site) {
 	t.Helper()
-	var hits atomic.Int64
-	h := apiserver.Handler(p)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
-		h.ServeHTTP(w, r)
-	}))
-	t.Cleanup(srv.Close)
-	return New(srv.URL + "/"), &hits
+	fs := fakesite.New(t)
+	return New(fs.URL() + "/"), fs
 }
 
 func TestContentRoundTrip(t *testing.T) {
-	c, _ := serve(t, nil)
+	c, _ := serve(t)
 	ctx := context.Background()
 	list, err := c.Strategies(ctx, "pt")
-	if err != nil || len(list) != len(strategy.Strategies) || list[0].Name != strategy.Localized(strategy.Strategies[0], "pt").Name {
+	if err != nil || len(list) < 50 || list[0].Slug != "long-call" || !strings.HasSuffix(list[0].Name, "(Long Call)") {
 		t.Fatalf("strategies: %v %d", err, len(list))
 	}
 	if a, err := c.Article(ctx, "greeks/delta", "en"); err != nil || a.Key != "greeks/delta" {
@@ -52,20 +44,20 @@ func TestContentRoundTrip(t *testing.T) {
 }
 
 func TestContentIsCachedQuotesAreNot(t *testing.T) {
-	p := pool.New()
+	c, fs := serve(t)
 	now := time.Now()
-	p.Ingest(&domain.OptionQuote{Exchange: "deribit", Currency: "BTC", Instrument: "BTC-1JAN30-100000-C",
-		Expiry: now.Add(720 * time.Hour), Strike: 100000, Bid: 1, Ask: 2, Underlying: 100000, UpdatedAt: now})
-	c, hits := serve(t, p)
+	fs.Quotes = []api.Quote{{Exchange: "deribit", Currency: "BTC", Instrument: "BTC-1JAN30-100000-C",
+		Expiry: now.Add(720 * time.Hour), Strike: 100000, Bid: 1, Ask: 2, Underlying: 100000, UpdatedAt: now}}
 	ctx := context.Background()
 	c.Strategy(ctx, "long-call", "en")
 	c.Strategy(ctx, "long-call", "en")
-	if hits.Load() != 1 {
-		t.Fatalf("content fetched %d times, want 1 (cached)", hits.Load())
+	path := api.Prefix + "strategies/long-call"
+	if n := len(fs.Requests(path)); n != 1 {
+		t.Fatalf("content fetched %d times, want 1 (cached)", n)
 	}
 	c.now = func() time.Time { return now.Add(contentTTL + time.Second) }
 	c.Strategy(ctx, "long-call", "en")
-	if hits.Load() != 2 {
+	if len(fs.Requests(path)) != 2 {
 		t.Fatal("cache never expires")
 	}
 	for range 2 {
@@ -73,13 +65,13 @@ func TestContentIsCachedQuotesAreNot(t *testing.T) {
 			t.Fatalf("quote: %+v %v", q, err)
 		}
 	}
-	if hits.Load() != 4 {
-		t.Fatalf("quote served from cache (%d hits)", hits.Load())
+	if n := len(fs.Requests(api.Prefix + "quote")); n != 2 {
+		t.Fatalf("quote served from cache (%d requests)", n)
 	}
 }
 
 func TestErrors(t *testing.T) {
-	c, _ := serve(t, nil)
+	c, _ := serve(t)
 	ctx := context.Background()
 	_, err := c.Strategy(ctx, "nope", "en")
 	if !IsNotFound(err) {

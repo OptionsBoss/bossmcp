@@ -10,8 +10,8 @@ import (
 
 func TestPageURLs(t *testing.T) {
 	now := time.Now()
-	p, exp := chainPool(now)
-	src := newSite(t, p)
+	qs, exp := chainQuotes(now)
+	src := newSite(t, qs)
 	cs := connectWith(t, Config{Version: "test", Lang: "pt", Site: src})
 	base := src.URL()
 	date := exp.UTC().Format("2006-01-02")

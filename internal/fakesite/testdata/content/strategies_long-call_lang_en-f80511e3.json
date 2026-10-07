@@ -1,0 +1,58 @@
+{
+ "key": "/api/v1/strategies/long-call?lang=en",
+ "status": 200,
+ "body": {
+  "slug": "long-call",
+  "name": "Long Call",
+  "classification": {
+   "proficiency": "Novice",
+   "direction": "Bullish",
+   "volatility": "High",
+   "risk": "Capped",
+   "reward": "Uncapped",
+   "type": "Capital Gain"
+  },
+  "description": "Buying a call option to profit from a rise in the underlying, paying a fixed premium for uncapped upside participation.",
+  "setup": [
+   "Buy one call option, typically at or near the money.",
+   "Choose an expiry that gives the expected move room to happen."
+  ],
+  "legs": [
+   {
+    "right": "Call",
+    "position": "Long",
+    "ratio": 1,
+    "strike_offset": 0
+   }
+  ],
+  "context": "Used when you expect a sizeable upward move and want leveraged exposure without the capital outlay of owning the underlying outright.",
+  "risk_profile": "Maximum loss is the premium paid, realized if the underlying finishes at or below the strike. Maximum gain is theoretically unlimited as the underlying rises.",
+  "pros": [
+   "Small, known maximum loss.",
+   "Unlimited upside participation.",
+   "Far less capital required than buying the underlying."
+  ],
+  "cons": [
+   "Premium decays every day that passes without a move.",
+   "Underlying must move enough to clear the breakeven before expiry, not just be directionally right."
+  ],
+  "time_effect": "Time decay works against the position; theta erodes the premium every day, accelerating as expiry nears.",
+  "volatility_effect": "A rise in implied volatility increases the option's value and helps the position even before the underlying moves.",
+  "related": [
+   {
+    "slug": "synthetic-long-call",
+    "name": "Synthetic Long Call"
+   },
+   {
+    "slug": "bull-call-spread",
+    "name": "Bull Call Spread"
+   },
+   {
+    "slug": "protective-put",
+    "name": "Protective Put (Married Put)"
+   }
+  ],
+  "path": "/strategy/long-call",
+  "markdown": "# Long Call\n\n- **Proficiency:** Novice\n- **Direction:** Bullish\n- **Volatility:** High\n- **Risk:** Capped\n- **Reward:** Uncapped\n- **Type:** Capital Gain\n\n## Description\n\nBuying a call option to profit from a rise in the underlying, paying a fixed premium for uncapped upside participation.\n\n## Setup\n\n- Buy one call option, typically at or near the money.\n- Choose an expiry that gives the expected move room to happen.\n\n## Legs\n\n- Long 1× Call — Strike ATM\n\n## Context\n\nUsed when you expect a sizeable upward move and want leveraged exposure without the capital outlay of owning the underlying outright.\n\n## Risk Profile\n\nMaximum loss is the premium paid, realized if the underlying finishes at or below the strike. Maximum gain is theoretically unlimited as the underlying rises.\n\n## Pros\n\n- Small, known maximum loss.\n- Unlimited upside participation.\n- Far less capital required than buying the underlying.\n\n## Cons\n\n- Premium decays every day that passes without a move.\n- Underlying must move enough to clear the breakeven before expiry, not just be directionally right.\n\n## Effect of Time\n\nTime decay works against the position; theta erodes the premium every day, accelerating as expiry nears.\n\n## Effect of Volatility\n\nA rise in implied volatility increases the option's value and helps the position even before the underlying moves.\n\n## Look-Alike Strategies\n\n- [Synthetic Long Call](/strategy/synthetic-long-call)\n- [Bull Call Spread](/strategy/bull-call-spread)\n- [Protective Put (Married Put)](/strategy/protective-put)\n"
+ }
+}

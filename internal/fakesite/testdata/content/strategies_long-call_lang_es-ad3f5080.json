@@ -1,0 +1,58 @@
+{
+ "key": "/api/v1/strategies/long-call?lang=es",
+ "status": 200,
+ "body": {
+  "slug": "long-call",
+  "name": "Compra de Call",
+  "classification": {
+   "proficiency": "Principiante",
+   "direction": "Alcista",
+   "volatility": "Alta",
+   "risk": "Limitado",
+   "reward": "Ilimitado",
+   "type": "Ganancia de Capital"
+  },
+  "description": "Comprar una opción call para beneficiarse de una suba del subyacente, pagando una prima fija por una participación al alza sin límite.",
+  "setup": [
+   "Comprar una opción call, típicamente en o cerca del dinero.",
+   "Elegir un vencimiento que le dé espacio al movimiento esperado."
+  ],
+  "legs": [
+   {
+    "right": "Call",
+    "position": "Comprada",
+    "ratio": 1,
+    "strike_offset": 0
+   }
+  ],
+  "context": "Se usa cuando se espera un movimiento alcista importante y se quiere exposición apalancada sin el desembolso de capital de comprar el subyacente directamente.",
+  "risk_profile": "La pérdida máxima es la prima pagada, y se da si el subyacente termina en o por debajo del strike. La ganancia máxima es teóricamente ilimitada a medida que sube el subyacente.",
+  "pros": [
+   "Pérdida máxima pequeña y conocida.",
+   "Participación ilimitada al alza.",
+   "Requiere mucho menos capital que comprar el subyacente."
+  ],
+  "cons": [
+   "La prima se erosiona cada día que pasa sin movimiento.",
+   "El subyacente debe moverse lo suficiente para superar el punto de equilibrio antes del vencimiento, no alcanza con acertar la dirección."
+  ],
+  "time_effect": "El paso del tiempo juega en contra de la posición; theta erosiona la prima todos los días, acelerando a medida que se acerca el vencimiento.",
+  "volatility_effect": "Una suba de la volatilidad implícita aumenta el valor de la opción y ayuda a la posición incluso antes de que se mueva el subyacente.",
+  "related": [
+   {
+    "slug": "synthetic-long-call",
+    "name": "Synthetic Long Call"
+   },
+   {
+    "slug": "bull-call-spread",
+    "name": "Bull Call Spread"
+   },
+   {
+    "slug": "protective-put",
+    "name": "Protective Put (Married Put)"
+   }
+  ],
+  "path": "/strategy/long-call",
+  "markdown": "# Compra de Call\n\n- **Nivel:** Principiante\n- **Dirección:** Alcista\n- **Volatilidad:** Alta\n- **Riesgo:** Limitado\n- **Ganancia:** Ilimitado\n- **Tipo:** Ganancia de Capital\n\n## Descripción\n\nComprar una opción call para beneficiarse de una suba del subyacente, pagando una prima fija por una participación al alza sin límite.\n\n## Armado\n\n- Comprar una opción call, típicamente en o cerca del dinero.\n- Elegir un vencimiento que le dé espacio al movimiento esperado.\n\n## Patas\n\n- Comprada 1× Call — Strike ATM\n\n## Contexto\n\nSe usa cuando se espera un movimiento alcista importante y se quiere exposición apalancada sin el desembolso de capital de comprar el subyacente directamente.\n\n## Perfil de Riesgo\n\nLa pérdida máxima es la prima pagada, y se da si el subyacente termina en o por debajo del strike. La ganancia máxima es teóricamente ilimitada a medida que sube el subyacente.\n\n## Ventajas\n\n- Pérdida máxima pequeña y conocida.\n- Participación ilimitada al alza.\n- Requiere mucho menos capital que comprar el subyacente.\n\n## Desventajas\n\n- La prima se erosiona cada día que pasa sin movimiento.\n- El subyacente debe moverse lo suficiente para superar el punto de equilibrio antes del vencimiento, no alcanza con acertar la dirección.\n\n## Efecto del Tiempo\n\nEl paso del tiempo juega en contra de la posición; theta erosiona la prima todos los días, acelerando a medida que se acerca el vencimiento.\n\n## Efecto de la Volatilidad\n\nUna suba de la volatilidad implícita aumenta el valor de la opción y ayuda a la posición incluso antes de que se mueva el subyacente.\n\n## Estrategias Parecidas\n\n- [Synthetic Long Call](/strategy/synthetic-long-call)\n- [Bull Call Spread](/strategy/bull-call-spread)\n- [Protective Put (Married Put)](/strategy/protective-put)\n"
+ }
+}

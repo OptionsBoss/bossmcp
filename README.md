@@ -39,7 +39,7 @@ WebKit at run time and bundles none.
 ## Install
 
 Download `bossmcp-linux-amd64` (or `-arm64`) from the
-[releases](../../releases?q=bossmcp) page, check it against
+[releases](https://github.com/OptionsBoss/bossmcp/releases) page, check it against
 `SHA256SUMS`, then:
 
 ```sh
@@ -50,8 +50,11 @@ bossmcp &
 Or build from source, which needs Go and no C compiler:
 
 ```sh
-make bossmcp          # -> bin/bossmcp
+git clone https://github.com/OptionsBoss/bossmcp && cd bossmcp
+CGO_ENABLED=0 go build -o ~/.local/bin/bossmcp ./cmd/bossmcp
 ```
+
+or `CGO_ENABLED=0 go install github.com/OptionsBoss/bossmcp/cmd/bossmcp@latest`.
 
 On its first run, BOSSMCP:
 
@@ -425,3 +428,37 @@ A flag given on the command line overrides `prefs.json`.
 - **`consent_unavailable`.** There is no notification server and no
   display (e.g. over SSH), so BOSSMCP has no way to ask you. It refuses
   rather than act unasked.
+
+## Development
+
+BOSSMCP reads the BOSS site only through its public `/api/v1`, whose types
+and conventions live in [OptionsBoss/boss-api](https://github.com/OptionsBoss/boss-api).
+A newer site may add fields; it never changes or removes them.
+
+Gates (CI runs the same, see `.github/workflows/go.yml`):
+
+```sh
+CGO_ENABLED=0 go build ./... && CGO_ENABLED=0 go vet ./... && test -z "$(gofmt -l .)"
+CGO_ENABLED=0 go test ./... && go test -race ./...
+```
+
+Tests need no network and no site. `internal/fakesite` serves the site's
+content endpoints from real answers recorded under
+`internal/fakesite/testdata/content`, and the market, scanner and paper
+endpoints from what each test programs. When a test asks for content that
+isn't recorded yet, record it from a site running the current API:
+
+```sh
+BOSSMCP_FAKESITE_RECORD=https://trumae.tech go test ./...
+```
+
+The tray and notification tests start a private `dbus-daemon` (package
+`dbus` on Debian/Ubuntu) and skip without one.
+
+## License
+
+[GNU AGPL-3.0](LICENSE). The API contract
+([boss-api](https://github.com/OptionsBoss/boss-api)) is MIT.
+
+> BOSSMCP is an educational tool. Nothing it or the AI shows is investment
+> advice, and you alone are responsible for the orders you approve.

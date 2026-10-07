@@ -1,0 +1,19 @@
+{
+ "key": "/api/v1/glossary/delta?lang=en",
+ "status": 200,
+ "body": {
+  "term": "Delta",
+  "definition": "How much an option's price is expected to move for a $1 rise in the underlying: between 0 and +1 for a call, between −1 and 0 for a put. Selling the option flips the sign.",
+  "concept": "delta",
+  "related": {
+   "key": "greeks/delta",
+   "title": "Delta",
+   "definition": "Delta is how much an option's price is expected to change for a $1 move in the underlying: a call's delta runs from 0 to 1, a put's from −1 to 0, and an at-the-money option sits near ±0.5.",
+   "concepts": [
+    "delta"
+   ],
+   "path": "/learn/greeks/delta"
+  },
+  "markdown": "# Delta\n\nHow much an option's price is expected to move for a $1 rise in the underlying: between 0 and +1 for a call, between −1 and 0 for a put. Selling the option flips the sign.\n\n[Delta](/learn/greeks/delta)\n"
+ }
+}

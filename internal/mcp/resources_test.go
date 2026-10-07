@@ -8,9 +8,6 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trumae/goboss/internal/learn"
-	"github.com/trumae/goboss/internal/strategy"
-
 	"github.com/OptionsBoss/bossmcp/internal/site"
 )
 
@@ -19,7 +16,8 @@ import (
 func TestPublishSiteResources(t *testing.T) {
 	ctx := context.Background()
 	ct, st := sdk.NewInMemoryTransports()
-	srv := NewServer(Config{Version: "test", Lang: "pt", Site: newSite(t, nil)})
+	src := newSite(t, nil)
+	srv := NewServer(Config{Version: "test", Lang: "pt", Site: src})
 	ss, err := srv.Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +35,7 @@ func TestPublishSiteResources(t *testing.T) {
 	if res, _ := cs.ListResources(ctx, nil); len(res.Resources) != 0 {
 		t.Fatalf("%d resources before publishing", len(res.Resources))
 	}
-	PublishSiteResources(ctx, srv, newSite(t, nil), "pt", nil, time.Hour)
+	PublishSiteResources(ctx, srv, src, "pt", nil, time.Hour)
 	select {
 	case <-changed:
 	case <-time.After(5 * time.Second):
@@ -47,18 +45,15 @@ func TestPublishSiteResources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reviewed := 0
-	for _, a := range learn.Articles {
-		if a.Reviewed {
-			reviewed++
-		}
-	}
-	if len(res.Resources) != len(strategy.Strategies)+reviewed {
-		t.Fatalf("%d resources, want %d", len(res.Resources), len(strategy.Strategies)+reviewed)
+	// One resource per strategy and per published article the site lists.
+	strategies, _ := src.Strategies(ctx, "pt")
+	articles, _ := src.Articles(ctx, "pt")
+	if len(strategies) == 0 || len(articles) == 0 || len(res.Resources) != len(strategies)+len(articles) {
+		t.Fatalf("%d resources, want %d+%d", len(res.Resources), len(strategies), len(articles))
 	}
 	// Titles in the daemon's language, and every listed one readable.
-	if want := strategy.Localized(strategy.Strategies[0], "pt").Name; res.Resources[0].Title != want && !hasTitle(res.Resources, want) {
-		t.Fatalf("pt titles missing: %q", res.Resources[0].Title)
+	if !hasTitle(res.Resources, strategies[0].Name) || !strings.HasSuffix(strategies[0].Name, "(Long Call)") {
+		t.Fatalf("pt titles missing: %q", strategies[0].Name)
 	}
 	for _, r := range res.Resources[:3] {
 		got, err := cs.ReadResource(ctx, &sdk.ReadResourceParams{URI: r.URI})

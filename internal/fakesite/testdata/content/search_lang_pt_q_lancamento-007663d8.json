@@ -1,0 +1,36 @@
+{
+ "key": "/api/v1/search?lang=pt\u0026q=lancamento",
+ "status": 200,
+ "body": {
+  "results": [
+   {
+    "kind": "strategy",
+    "key": "short-call",
+    "name": "Lançamento Descoberto de Call (Short Call)",
+    "snippet": "Vender uma call a descoberto para embolsar o prêmio, apostando que o ativo-objeto ficará abaixo do strike até o vencimento.",
+    "path": "/strategy/short-call"
+   },
+   {
+    "kind": "strategy",
+    "key": "short-put",
+    "name": "Lançamento Descoberto de Put (Short Put)",
+    "snippet": "Vender uma put a descoberto para embolsar o prêmio, apostando que o ativo-objeto ficará acima do strike até o vencimento.",
+    "path": "/strategy/short-put"
+   },
+   {
+    "kind": "strategy",
+    "key": "covered-call",
+    "name": "Lançamento Coberto de Call (Covered Call)",
+    "snippet": "Manter o ativo-objeto enquanto se vende uma call contra ele, trocando a alta acima do strike por renda imediata de prêmio.",
+    "path": "/strategy/covered-call"
+   },
+   {
+    "kind": "strategy",
+    "key": "covered-put",
+    "name": "Lançamento Coberto de Put (Covered Put)",
+    "snippet": "Manter uma posição vendida no ativo-objeto enquanto se vende uma put contra ela, embolsando prêmio em troca de limitar o ganho da posição vendida.",
+    "path": "/strategy/covered-put"
+   }
+  ]
+ }
+}

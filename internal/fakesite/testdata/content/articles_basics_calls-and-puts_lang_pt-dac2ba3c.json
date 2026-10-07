@@ -1,0 +1,29 @@
+{
+ "key": "/api/v1/articles/basics/calls-and-puts?lang=pt",
+ "status": 200,
+ "body": {
+  "key": "basics/calls-and-puts",
+  "title": "Calls e puts",
+  "definition": "Uma call é o direito de comprar o ativo-objeto pelo strike e ganha quando o preço sobe; uma put é o direito de vendê-lo pelo strike e ganha quando o preço cai; cada uma pode ser comprada (posição comprada) ou vendida (posição vendida), o que dá as quatro posições básicas a partir das quais toda estratégia é montada.",
+  "markdown": "# Calls e puts\n\n*Uma call é o direito de comprar o ativo-objeto pelo strike e ganha quando o preço sobe; uma put é o direito de vendê-lo pelo strike e ganha quando o preço cai; cada uma pode ser comprada (posição comprada) ou vendida (posição vendida), o que dá as quatro posições básicas a partir das quais toda estratégia é montada.*\n\n## Os dois tipos de opção\n\nUma **call** (opção de compra) paga ao seu titular o quanto o ativo-objeto liquida *acima* do strike. Uma **put** (opção de venda) paga o quanto ele liquida *abaixo* do strike. No vencimento, para um strike K e um preço de liquidação S:\n\n- pagamento da call = max(S − K, 0)\n- pagamento da put = max(K − S, 0)\n\nUm jeito fácil de lembrar: uma call é como um **sinal** que garante um preço de compra (você ganha se o preço subir, e se não subir perde só o sinal), e uma put é como um **seguro** contra uma queda (você recebe se o preço cair abaixo do strike, e se não cair perde só o prêmio). Veja [o que é uma opção?](/learn/basics/what-is-an-option) para saber onde as analogias deixam de funcionar.\n\n## Comprado e vendido\n\nCada opção pode ser **comprada** (uma posição comprada: você paga o prêmio e é dono do direito) ou **vendida** (uma posição vendida: você recebe o prêmio e deve o pagamento). Isso dá quatro posições básicas, e toda estratégia deste site, de uma trava de alta com calls a um condor de ferro, é uma combinação delas.\n\nQuando uma estratégia paga mais prêmio do que recebe, ela é montada com **débito líquido**; quando recebe mais do que paga, com **crédito líquido**. Um crédito não é dinheiro grátis: é o preço que alguém pagou a você para assumir um risco.\n\n## As quatro posições lado a lado\n\nConsidere opções de BTC com strike de $100.000, cerca de uma semana até o vencimento, prêmio da call de $2.900 e prêmio da put de $2.700. Lucro ou prejuízo no vencimento, por contrato:\n\n| Posição | BTC a $90.000 | BTC a $100.000 | BTC a $110.000 | Perda máxima | Ponto de equilíbrio |\n| --- | --- | --- | --- | --- | --- |\n| Call comprada | −$2.900 | −$2.900 | +$7.100 | $2.900 | $102.900 |\n| Call vendida | +$2.900 | +$2.900 | −$7.100 | Ilimitada | $102.900 |\n| Put comprada | +$7.300 | −$2.700 | −$2.700 | $2.700 | $97.300 |\n| Put vendida | −$7.300 | +$2.700 | +$2.700 | $97.300 | $97.300 |\n\nLeia linha por linha:\n\n- Uma **call comprada** perde no máximo o seu prêmio e ganha sem limite conforme o preço sobe. O ponto de equilíbrio é strike + prêmio.\n- Uma **call vendida** é a imagem espelhada: fica com o prêmio se o preço permanecer abaixo do strike, e sua perda numa alta não tem teto. É por isso que vender calls sem proteção é uma das posições mais arriscadas que existem.\n- Uma **put comprada** perde no máximo o seu prêmio e ganha conforme o preço cai, até o strike menos o prêmio se o ativo-objeto chegasse a zero. O ponto de equilíbrio é strike − prêmio.\n- Uma **put vendida** fica com o prêmio se o preço permanecer acima do strike, e perde conforme ele cai abaixo. A perda só é limitada pelo ativo-objeto chegar a zero, o que, para fins de dimensionamento, é tratado como ilimitado.\n\nA posição comprada e a vendida na mesma opção sempre somam zero: cada dólar que um lado ganha, o outro perde, antes das taxas.\n\n## Por que a call custa mais aqui\n\nNo exemplo, a call custa $200 a mais que a put no mesmo strike. Não é coincidência: quando o preço forward do BTC para aquele vencimento está $200 acima do strike, a diferença entre a call e a put tem de ser de cerca de $200, senão existiria uma operação sem risco. Essa relação é a [paridade put-call](/learn/options/put-call-parity).\n\n## Erros comuns\n\n- Confundir \"vender uma put\" com \"comprar uma put\": uma put vendida lucra quando o preço se mantém ou sobe, uma put comprada quando ele cai.\n- Ler um crédito líquido como lucro. É o máximo que uma operação de crédito pode render, e vem com uma obrigação.\n- Esquecer que a perda de uma call vendida numa alta não tem teto. A perda de uma put vendida é grande, mas para quando o ativo-objeto chega a zero.\n- Calcular o ponto de equilíbrio só pelo strike: é strike + prêmio para uma call e strike − prêmio para uma put.\n\n## Onde isso aparece no BOSS\n\n- [Compra de Call (Long Call)](/strategy/long-call)\n- [Lançamento Descoberto de Call (Short Call)](/strategy/short-call)\n- [Compra de Put (Long Put)](/strategy/long-put)\n- [Lançamento Descoberto de Put (Short Put)](/strategy/short-put)\n",
+  "strategies": [
+   {
+    "slug": "long-call",
+    "name": "Compra de Call (Long Call)"
+   },
+   {
+    "slug": "short-call",
+    "name": "Lançamento Descoberto de Call (Short Call)"
+   },
+   {
+    "slug": "long-put",
+    "name": "Compra de Put (Long Put)"
+   },
+   {
+    "slug": "short-put",
+    "name": "Lançamento Descoberto de Put (Short Put)"
+   }
+  ],
+  "path": "/learn/basics/calls-and-puts"
+ }
+}

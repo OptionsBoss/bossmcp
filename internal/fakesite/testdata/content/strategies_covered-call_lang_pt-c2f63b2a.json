@@ -1,0 +1,61 @@
+{
+ "key": "/api/v1/strategies/covered-call?lang=pt",
+ "status": 200,
+ "body": {
+  "slug": "covered-call",
+  "name": "Lançamento Coberto de Call (Covered Call)",
+  "classification": {
+   "proficiency": "Iniciante",
+   "direction": "Neutro",
+   "volatility": "Baixa",
+   "risk": "Ilimitado",
+   "reward": "Limitado",
+   "type": "Renda"
+  },
+  "description": "Manter o ativo-objeto enquanto se vende uma call contra ele, trocando a alta acima do strike por renda imediata de prêmio.",
+  "setup": [
+   "Mantenha (ou compre) uma unidade do ativo-objeto.",
+   "Venda uma call, tipicamente fora do dinheiro, contra essa posição."
+  ],
+  "legs": [
+   {
+    "right": "Ativo-objeto",
+    "position": "Comprada",
+    "ratio": 1,
+    "strike_offset": 0
+   },
+   {
+    "right": "Call",
+    "position": "Vendida",
+    "ratio": 1,
+    "strike_offset": 1
+   }
+  ],
+  "context": "A estratégia de renda padrão para quem detém o ativo no longo prazo, está neutro a levemente otimista e aceita abrir mão de qualquer ganho acima do strike.",
+  "risk_profile": "A perda tem o mesmo formato de possuir o ativo-objeto diretamente, reduzida pelo prêmio recebido; limitada apenas pelo ativo-objeto chegar a zero. O ganho é limitado ao strike mais o prêmio recebido.",
+  "pros": [
+   "Gera renda sobre uma posição já existente.",
+   "O prêmio amortece uma queda moderada.",
+   "Simples de entender e administrar."
+  ],
+  "cons": [
+   "Limita a participação numa alta forte.",
+   "Ainda carrega o risco de queda do ativo-objeto, descontado o prêmio.",
+   "Acima do strike, a perda da call vendida anula cada ganho adicional da posição no ativo."
+  ],
+  "time_effect": "A passagem do tempo trabalha a seu favor na call vendida, somando ao retorno da posição a cada dia.",
+  "volatility_effect": "Uma alta na volatilidade implícita aumenta o prêmio recebido antecipadamente, mas, com a posição já aberta, encarece a call vendida e reduz o valor da posição, além de aumentar a chance de a call terminar dentro do dinheiro.",
+  "related": [
+   {
+    "slug": "short-put",
+    "name": "Lançamento Descoberto de Put (Short Put)"
+   },
+   {
+    "slug": "protective-put",
+    "name": "Put de Proteção / Put Casada (Protective Put)"
+   }
+  ],
+  "path": "/strategy/covered-call",
+  "markdown": "# Lançamento Coberto de Call (Covered Call)\n\n- **Proficiência:** Iniciante\n- **Direção:** Neutro\n- **Volatilidade:** Baixa\n- **Risco:** Ilimitado\n- **Retorno:** Limitado\n- **Tipo:** Renda\n\n## Descrição\n\nManter o ativo-objeto enquanto se vende uma call contra ele, trocando a alta acima do strike por renda imediata de prêmio.\n\n## Montagem\n\n- Mantenha (ou compre) uma unidade do ativo-objeto.\n- Venda uma call, tipicamente fora do dinheiro, contra essa posição.\n\n## Pernas\n\n- Comprada 1× Ativo-objeto — Strike ATM\n- Vendida 1× Call — Strike ATM+1\n\n## Contexto\n\nA estratégia de renda padrão para quem detém o ativo no longo prazo, está neutro a levemente otimista e aceita abrir mão de qualquer ganho acima do strike.\n\n## Perfil de Risco\n\nA perda tem o mesmo formato de possuir o ativo-objeto diretamente, reduzida pelo prêmio recebido; limitada apenas pelo ativo-objeto chegar a zero. O ganho é limitado ao strike mais o prêmio recebido.\n\n## Vantagens\n\n- Gera renda sobre uma posição já existente.\n- O prêmio amortece uma queda moderada.\n- Simples de entender e administrar.\n\n## Desvantagens\n\n- Limita a participação numa alta forte.\n- Ainda carrega o risco de queda do ativo-objeto, descontado o prêmio.\n- Acima do strike, a perda da call vendida anula cada ganho adicional da posição no ativo.\n\n## Efeito do Tempo\n\nA passagem do tempo trabalha a seu favor na call vendida, somando ao retorno da posição a cada dia.\n\n## Efeito da Volatilidade\n\nUma alta na volatilidade implícita aumenta o prêmio recebido antecipadamente, mas, com a posição já aberta, encarece a call vendida e reduz o valor da posição, além de aumentar a chance de a call terminar dentro do dinheiro.\n\n## Estratégias Parecidas\n\n- [Lançamento Descoberto de Put (Short Put)](/strategy/short-put)\n- [Put de Proteção / Put Casada (Protective Put)](/strategy/protective-put)\n"
+ }
+}

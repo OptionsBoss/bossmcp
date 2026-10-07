@@ -1,0 +1,62 @@
+{
+ "key": "/api/v1/search?lang=en\u0026q=delta",
+ "status": 200,
+ "body": {
+  "results": [
+   {
+    "kind": "article",
+    "key": "greeks/delta",
+    "name": "Delta",
+    "snippet": "Delta is how much an option's price is expected to change for a $1 move in the underlying: a call's delta runs from 0 to 1, a put's from −1 to 0, and an at-the-money option sits near ±0.5.",
+    "path": "/learn/greeks/delta"
+   },
+   {
+    "kind": "article",
+    "key": "greeks/gamma",
+    "name": "Gamma",
+    "snippet": "Gamma is how much an option's delta changes for a $1 move in the underlying; it is largest for at-the-money options close to expiry, and it is why an option's gains and losses are not a straight line.",
+    "path": "/learn/greeks/gamma"
+   },
+   {
+    "kind": "article",
+    "key": "greeks/position-greeks",
+    "name": "Position Greeks",
+    "snippet": "Position Greeks are a strategy's net delta, gamma, vega, theta and rho: each leg's Greeks multiplied by its size and by +1 if bought or −1 if sold, then added up, so a multi-leg structure reads as…",
+    "path": "/learn/greeks/position-greeks"
+   },
+   {
+    "kind": "article",
+    "key": "greeks/pnl-attribution",
+    "name": "P\u0026L attribution",
+    "snippet": "P\u0026L attribution splits the change in an option position's value into what the underlying's move explains (delta and gamma), what the change in implied volatility explains (vega), what time passing…",
+    "path": "/learn/greeks/pnl-attribution"
+   },
+   {
+    "kind": "article",
+    "key": "options/volatility-skew",
+    "name": "Volatility skew and risk reversal",
+    "snippet": "Volatility skew is how implied volatility tilts across an expiry's strikes, measured at 25 delta: put skew is 25-delta put IV minus at-the-money IV, and the risk reversal, 25-delta call IV minus…",
+    "path": "/learn/options/volatility-skew"
+   },
+   {
+    "kind": "article",
+    "key": "options/volatility-surface",
+    "name": "Volatility surface",
+    "snippet": "The volatility surface is implied volatility across both strike and expiry at once, the smile of every expiry laid along the term structure; traders usually read it by delta rather than by strike, so…",
+    "path": "/learn/options/volatility-surface"
+   },
+   {
+    "kind": "glossary",
+    "key": "delta",
+    "name": "Delta",
+    "snippet": "How much an option's price is expected to move for a $1 rise in the underlying: between 0 and +1 for a call, between −1 and 0 for a put. Selling the option flips the sign."
+   },
+   {
+    "kind": "glossary",
+    "key": "gamma",
+    "name": "Gamma",
+    "snippet": "How much delta itself is expected to change for a $1 rise in the underlying. Positive for an option you own, negative for one you have sold."
+   }
+  ]
+ }
+}

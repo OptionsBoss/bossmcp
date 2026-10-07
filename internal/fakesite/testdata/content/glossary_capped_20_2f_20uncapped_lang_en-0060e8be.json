@@ -1,0 +1,25 @@
+{
+ "key": "/api/v1/glossary/Capped%20%2F%20Uncapped?lang=en",
+ "status": 200,
+ "body": {
+  "term": "Capped / Uncapped",
+  "definition": "Whether a strategy's maximum loss (risk) or maximum gain (reward) is a known, bounded number, or can grow without a fixed limit.",
+  "concept": "capped-uncapped",
+  "related": {
+   "key": "basics/payoff-and-breakeven",
+   "title": "Payoff, breakeven and max profit/loss",
+   "definition": "A strategy's payoff is what it is worth at expiry at each settlement price; subtracting what it cost gives its profit or loss, whose zero crossings are the breakevens and whose highest and lowest points are the maximum profit and maximum loss.",
+   "concepts": [
+    "payoff",
+    "breakeven",
+    "max-profit-loss",
+    "capped-uncapped",
+    "naked",
+    "reward-to-risk",
+    "lopsided"
+   ],
+   "path": "/learn/basics/payoff-and-breakeven"
+  },
+  "markdown": "# Capped / Uncapped\n\nWhether a strategy's maximum loss (risk) or maximum gain (reward) is a known, bounded number, or can grow without a fixed limit.\n\n[Payoff, breakeven and max profit/loss](/learn/basics/payoff-and-breakeven)\n"
+ }
+}

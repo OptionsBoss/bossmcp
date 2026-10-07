@@ -242,8 +242,11 @@ func (s *Site) chain(w http.ResponseWriter, exchange, currency, d string) {
 }
 
 // content serves a recorded response, recording it first if asked to.
+// The key is the path as sent, still escaped: a glossary term like
+// "Capped / Uncapped" travels as %2F, and decoding it would both change
+// the key and break the real site's {term} route when recording.
 func (s *Site) content(w http.ResponseWriter, r *http.Request) {
-	key := r.URL.Path
+	key := r.URL.EscapedPath()
 	if q := r.URL.Query().Encode(); q != "" {
 		key += "?" + q
 	}

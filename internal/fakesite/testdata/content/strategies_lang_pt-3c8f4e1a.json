@@ -1,0 +1,762 @@
+{
+ "key": "/api/v1/strategies?lang=pt",
+ "status": 200,
+ "body": {
+  "strategies": [
+   {
+    "slug": "long-call",
+    "name": "Compra de Call (Long Call)",
+    "classification": {
+     "proficiency": "Iniciante",
+     "direction": "Altista",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Ilimitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/long-call"
+   },
+   {
+    "slug": "short-call",
+    "name": "Lançamento Descoberto de Call (Short Call)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Baixista",
+     "volatility": "Baixa",
+     "risk": "Ilimitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/short-call"
+   },
+   {
+    "slug": "long-put",
+    "name": "Compra de Put (Long Put)",
+    "classification": {
+     "proficiency": "Iniciante",
+     "direction": "Baixista",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/long-put"
+   },
+   {
+    "slug": "short-put",
+    "name": "Lançamento Descoberto de Put (Short Put)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Altista",
+     "volatility": "Baixa",
+     "risk": "Ilimitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/short-put"
+   },
+   {
+    "slug": "covered-call",
+    "name": "Lançamento Coberto de Call (Covered Call)",
+    "classification": {
+     "proficiency": "Iniciante",
+     "direction": "Neutro",
+     "volatility": "Baixa",
+     "risk": "Ilimitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/covered-call"
+   },
+   {
+    "slug": "covered-put",
+    "name": "Lançamento Coberto de Put (Covered Put)",
+    "classification": {
+     "proficiency": "Especialista",
+     "direction": "Baixista",
+     "volatility": "Baixa",
+     "risk": "Ilimitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/covered-put"
+   },
+   {
+    "slug": "protective-call",
+    "name": "Call de Proteção (Protective Call)",
+    "classification": {
+     "proficiency": "Intermediário",
+     "direction": "Baixista",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/protective-call"
+   },
+   {
+    "slug": "protective-put",
+    "name": "Put de Proteção / Put Casada (Protective Put)",
+    "classification": {
+     "proficiency": "Iniciante",
+     "direction": "Altista",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Ilimitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/protective-put"
+   },
+   {
+    "slug": "bull-call-spread",
+    "name": "Trava de Alta com Calls (Bull Call Spread)",
+    "classification": {
+     "proficiency": "Intermediário",
+     "direction": "Altista",
+     "volatility": "N/D",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/bull-call-spread"
+   },
+   {
+    "slug": "bull-put-spread",
+    "name": "Trava de Alta com Puts (Bull Put Spread)",
+    "classification": {
+     "proficiency": "Intermediário",
+     "direction": "Altista",
+     "volatility": "N/D",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/bull-put-spread"
+   },
+   {
+    "slug": "bear-call-spread",
+    "name": "Trava de Baixa com Calls (Bear Call Spread)",
+    "classification": {
+     "proficiency": "Intermediário",
+     "direction": "Baixista",
+     "volatility": "N/D",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/bear-call-spread"
+   },
+   {
+    "slug": "bear-put-spread",
+    "name": "Trava de Baixa com Puts (Bear Put Spread)",
+    "classification": {
+     "proficiency": "Intermediário",
+     "direction": "Baixista",
+     "volatility": "N/D",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/bear-put-spread"
+   },
+   {
+    "slug": "long-straddle",
+    "name": "Long Straddle",
+    "classification": {
+     "proficiency": "Intermediário",
+     "direction": "Neutro",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Ilimitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/long-straddle"
+   },
+   {
+    "slug": "short-straddle",
+    "name": "Short Straddle",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Baixa",
+     "risk": "Ilimitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/short-straddle"
+   },
+   {
+    "slug": "long-strangle",
+    "name": "Long Strangle",
+    "classification": {
+     "proficiency": "Intermediário",
+     "direction": "Neutro",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Ilimitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/long-strangle"
+   },
+   {
+    "slug": "short-strangle",
+    "name": "Short Strangle",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Baixa",
+     "risk": "Ilimitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/short-strangle"
+   },
+   {
+    "slug": "strip",
+    "name": "Strip",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Baixista",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Ilimitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/strip"
+   },
+   {
+    "slug": "strap",
+    "name": "Strap",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Altista",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Ilimitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/strap"
+   },
+   {
+    "slug": "long-call-butterfly",
+    "name": "Borboleta Comprada com Calls (Long Call Butterfly)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Baixa",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/long-call-butterfly"
+   },
+   {
+    "slug": "short-call-butterfly",
+    "name": "Borboleta Vendida com Calls (Short Call Butterfly)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/short-call-butterfly"
+   },
+   {
+    "slug": "long-put-butterfly",
+    "name": "Borboleta Comprada com Puts (Long Put Butterfly)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Baixa",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/long-put-butterfly"
+   },
+   {
+    "slug": "short-put-butterfly",
+    "name": "Borboleta Vendida com Puts (Short Put Butterfly)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/short-put-butterfly"
+   },
+   {
+    "slug": "short-iron-butterfly",
+    "name": "Borboleta de Ferro Vendida (Short Iron Butterfly)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Baixa",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/short-iron-butterfly"
+   },
+   {
+    "slug": "long-iron-butterfly",
+    "name": "Borboleta de Ferro Comprada (Long Iron Butterfly)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/long-iron-butterfly"
+   },
+   {
+    "slug": "long-call-condor",
+    "name": "Condor Comprado com Calls (Long Call Condor)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Baixa",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/long-call-condor"
+   },
+   {
+    "slug": "short-call-condor",
+    "name": "Condor Vendido com Calls (Short Call Condor)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/short-call-condor"
+   },
+   {
+    "slug": "long-put-condor",
+    "name": "Condor Comprado com Puts (Long Put Condor)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Baixa",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/long-put-condor"
+   },
+   {
+    "slug": "short-put-condor",
+    "name": "Condor Vendido com Puts (Short Put Condor)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/short-put-condor"
+   },
+   {
+    "slug": "short-iron-condor",
+    "name": "Condor de Ferro Vendido (Short Iron Condor)",
+    "classification": {
+     "proficiency": "Intermediário",
+     "direction": "Neutro",
+     "volatility": "Baixa",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/short-iron-condor"
+   },
+   {
+    "slug": "long-iron-condor",
+    "name": "Condor de Ferro Comprado (Long Iron Condor)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/long-iron-condor"
+   },
+   {
+    "slug": "long-call-calendar-spread",
+    "name": "Trava de Calendário Comprada com Calls (Long Call Calendar Spread)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Baixa",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/long-call-calendar-spread"
+   },
+   {
+    "slug": "short-call-calendar-spread",
+    "name": "Trava de Calendário Vendida com Calls (Short Call Calendar Spread)",
+    "classification": {
+     "proficiency": "Especialista",
+     "direction": "Neutro",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/short-call-calendar-spread"
+   },
+   {
+    "slug": "long-put-calendar-spread",
+    "name": "Trava de Calendário Comprada com Puts (Long Put Calendar Spread)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Baixa",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/long-put-calendar-spread"
+   },
+   {
+    "slug": "short-put-calendar-spread",
+    "name": "Trava de Calendário Vendida com Puts (Short Put Calendar Spread)",
+    "classification": {
+     "proficiency": "Especialista",
+     "direction": "Neutro",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/short-put-calendar-spread"
+   },
+   {
+    "slug": "call-diagonal-spread",
+    "name": "Trava Diagonal com Calls (Call Diagonal Spread)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Altista",
+     "volatility": "Baixa",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/call-diagonal-spread"
+   },
+   {
+    "slug": "put-diagonal-spread",
+    "name": "Trava Diagonal com Puts (Put Diagonal Spread)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Baixista",
+     "volatility": "Baixa",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/put-diagonal-spread"
+   },
+   {
+    "slug": "double-diagonal",
+    "name": "Diagonal Dupla (Double Diagonal)",
+    "classification": {
+     "proficiency": "Especialista",
+     "direction": "Neutro",
+     "volatility": "Baixa",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/double-diagonal"
+   },
+   {
+    "slug": "diagonal-butterfly",
+    "name": "Borboleta Diagonal (Diagonal Butterfly)",
+    "classification": {
+     "proficiency": "Especialista",
+     "direction": "Neutro",
+     "volatility": "Baixa",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/diagonal-butterfly"
+   },
+   {
+    "slug": "call-ratio-spread",
+    "name": "Trava de Proporção com Calls (Call Ratio Spread / Front Spread)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Altista",
+     "volatility": "Baixa",
+     "risk": "Ilimitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/call-ratio-spread"
+   },
+   {
+    "slug": "put-ratio-spread",
+    "name": "Trava de Proporção com Puts (Put Ratio Spread / Front Spread)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Baixista",
+     "volatility": "Baixa",
+     "risk": "Ilimitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/put-ratio-spread"
+   },
+   {
+    "slug": "call-ratio-backspread",
+    "name": "Backspread de Proporção com Calls (Call Ratio Backspread)",
+    "classification": {
+     "proficiency": "Especialista",
+     "direction": "Altista",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Ilimitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/call-ratio-backspread"
+   },
+   {
+    "slug": "put-ratio-backspread",
+    "name": "Backspread de Proporção com Puts (Put Ratio Backspread)",
+    "classification": {
+     "proficiency": "Especialista",
+     "direction": "Baixista",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/put-ratio-backspread"
+   },
+   {
+    "slug": "long-call-ladder",
+    "name": "Escada Comprada com Calls / Árvore de Natal (Long Call Ladder)",
+    "classification": {
+     "proficiency": "Especialista",
+     "direction": "Altista",
+     "volatility": "Baixa",
+     "risk": "Ilimitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/long-call-ladder"
+   },
+   {
+    "slug": "short-call-ladder",
+    "name": "Escada Vendida com Calls (Short Call Ladder)",
+    "classification": {
+     "proficiency": "Especialista",
+     "direction": "Altista",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Ilimitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/short-call-ladder"
+   },
+   {
+    "slug": "long-put-ladder",
+    "name": "Escada Comprada com Puts (Long Put Ladder)",
+    "classification": {
+     "proficiency": "Especialista",
+     "direction": "Baixista",
+     "volatility": "Baixa",
+     "risk": "Ilimitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/long-put-ladder"
+   },
+   {
+    "slug": "short-put-ladder",
+    "name": "Escada Vendida com Puts (Short Put Ladder)",
+    "classification": {
+     "proficiency": "Especialista",
+     "direction": "Baixista",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/short-put-ladder"
+   },
+   {
+    "slug": "synthetic-long-stock",
+    "name": "Ação Sintética Comprada (Synthetic Long Stock)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Altista",
+     "volatility": "N/D",
+     "risk": "Ilimitado",
+     "reward": "Ilimitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/synthetic-long-stock"
+   },
+   {
+    "slug": "synthetic-short-stock",
+    "name": "Ação Sintética Vendida (Synthetic Short Stock)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Baixista",
+     "volatility": "N/D",
+     "risk": "Ilimitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/synthetic-short-stock"
+   },
+   {
+    "slug": "synthetic-long-call",
+    "name": "Call Sintética Comprada (Synthetic Long Call)",
+    "classification": {
+     "proficiency": "Intermediário",
+     "direction": "Altista",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Ilimitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/synthetic-long-call"
+   },
+   {
+    "slug": "synthetic-short-call",
+    "name": "Call Sintética Vendida (Synthetic Short Call)",
+    "classification": {
+     "proficiency": "Especialista",
+     "direction": "Baixista",
+     "volatility": "Baixa",
+     "risk": "Ilimitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/synthetic-short-call"
+   },
+   {
+    "slug": "synthetic-long-put",
+    "name": "Put Sintética Comprada (Synthetic Long Put)",
+    "classification": {
+     "proficiency": "Intermediário",
+     "direction": "Baixista",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/synthetic-long-put"
+   },
+   {
+    "slug": "synthetic-short-put",
+    "name": "Put Sintética Vendida (Synthetic Short Put)",
+    "classification": {
+     "proficiency": "Intermediário",
+     "direction": "Altista",
+     "volatility": "Baixa",
+     "risk": "Ilimitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/synthetic-short-put"
+   },
+   {
+    "slug": "long-combo",
+    "name": "Combo Comprado (Long Combo)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Altista",
+     "volatility": "N/D",
+     "risk": "Ilimitado",
+     "reward": "Ilimitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/long-combo"
+   },
+   {
+    "slug": "short-combo",
+    "name": "Combo Vendido (Short Combo)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Baixista",
+     "volatility": "N/D",
+     "risk": "Ilimitado",
+     "reward": "Limitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/short-combo"
+   },
+   {
+    "slug": "long-box",
+    "name": "Box Comprado (Long Box)",
+    "classification": {
+     "proficiency": "Especialista",
+     "direction": "Neutro",
+     "volatility": "N/D",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/long-box"
+   },
+   {
+    "slug": "short-box",
+    "name": "Box Vendido (Short Box)",
+    "classification": {
+     "proficiency": "Especialista",
+     "direction": "Neutro",
+     "volatility": "N/D",
+     "risk": "Limitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/short-box"
+   },
+   {
+    "slug": "long-guts",
+    "name": "Guts Comprado (Long Guts)",
+    "classification": {
+     "proficiency": "Avançado",
+     "direction": "Neutro",
+     "volatility": "Alta",
+     "risk": "Limitado",
+     "reward": "Ilimitado",
+     "type": "Ganho de Capital"
+    },
+    "path": "/strategy/long-guts"
+   },
+   {
+    "slug": "short-guts",
+    "name": "Guts Vendido (Short Guts)",
+    "classification": {
+     "proficiency": "Especialista",
+     "direction": "Neutro",
+     "volatility": "Baixa",
+     "risk": "Ilimitado",
+     "reward": "Limitado",
+     "type": "Renda"
+    },
+    "path": "/strategy/short-guts"
+   }
+  ]
+ }
+}

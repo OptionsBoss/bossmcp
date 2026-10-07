@@ -1,56 +1,37 @@
 package mcp
 
 import (
-	"fmt"
-	"net/http/httptest"
 	"net/url"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/trumae/goboss/internal/domain"
-	"github.com/trumae/goboss/internal/pool"
-	"github.com/trumae/goboss/internal/web"
-
-	"github.com/OptionsBoss/bossmcp/internal/site"
+	api "github.com/OptionsBoss/boss-api"
 )
 
-// scanSite runs the real BOSS site with a pool the scanner can rank:
-// deribit BTC and ETH, one expiry 9 days out, strikes 40..160.
-func scanSite(t *testing.T) *site.Client {
-	t.Helper()
-	p := pool.New()
-	expiry := time.Now().Add(9 * 24 * time.Hour)
-	for _, ccy := range []string{"BTC", "ETH"} {
-		for k := 40.0; k <= 160; k += 10 {
-			for _, r := range []domain.Right{domain.Call, domain.Put} {
-				name := "C"
-				if r == domain.Put {
-					name = "P"
-				}
-				p.Ingest(&domain.OptionQuote{
-					Exchange: "deribit", Currency: ccy, Instrument: fmt.Sprintf("%s-%s-%.0f-%s", ccy, expiry.Format("2Jan06"), k, name),
-					Right: r, Strike: k, Expiry: expiry, Bid: 0.9, Ask: 1.1, BidSize: 10, AskSize: 10, Cost: 1,
-					Underlying: 100, IndexPrice: 100, IV: 60, UpdatedAt: time.Now(),
-				})
-			}
-		}
-	}
-	s, err := web.NewServer(p, "deribit", "BTC", "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(s.Routes())
-	t.Cleanup(srv.Close)
-	return site.New(srv.URL)
-}
-
+// market_scan is plumbing over the site's /api/v1/scan: the filters it
+// sends, the links it builds and the limits it enforces. The ranking is
+// the site's (and tested there); the fake site returns a fixed one.
 func TestMarketScan(t *testing.T) {
-	src := scanSite(t)
+	src, fs := newFake(t, nil)
+	expiry := time.Now().Add(9 * 24 * time.Hour)
+	cand := func(slug string) api.ScanCandidate {
+		return api.ScanCandidate{Strategy: slug, Exchange: "deribit", Currency: "BTC", Expiry: expiry,
+			Strike: 100, Legs: []api.ScanLeg{{Instrument: "BTC-X-100-C", Side: "sell", Ratio: 1}},
+			Path: "/strategy/" + slug + "?currency=BTC&exchange=deribit&expiry=123&strike=100"}
+	}
+	fs.Scan = api.ScanResult{Total: 30, ComputedAt: time.Now().Add(-12 * time.Second),
+		ScannerPath: "/scanner?currency=BTC&exchange=deribit&min_dte=1",
+		Candidates:  []api.ScanCandidate{cand("short-iron-condor"), cand("short-strangle"), cand("long-call"), cand("covered-call"), cand("bull-put-spread")}}
 	cs := connectWith(t, Config{Version: "test", Lang: "pt", Site: src})
+
 	var out scanOut
-	call(t, cs, "market_scan", map[string]any{"venue": "deribit", "currency": "btc", "min_dte": 1, "limit": 4}, &out)
-	if len(out.Candidates) == 0 || len(out.Candidates) > 4 || out.Total < len(out.Candidates) || out.Note == "" {
+	call(t, cs, "market_scan", map[string]any{"venue": "deribit", "currency": "btc", "direction": "neutral", "min_dte": 1, "limit": 4, "sort": "credit"}, &out)
+	sent := fs.Requests(api.Prefix + "scan")[0]
+	if sent.Get("exchange") != "deribit" || sent.Get("currency") != "BTC" || sent.Get("direction") != "neutral" ||
+		sent.Get("min_dte") != "1" || sent.Get("sort") != "credit" || sent.Get("desc") != "1" || sent.Get("limit") != "4" || sent.Get("lang") != "pt" {
+		t.Fatalf("sent %v", sent)
+	}
+	if len(out.Candidates) != 4 || out.Total != 30 || out.Note == "" || out.AgeSeconds < 10 {
 		t.Fatalf("scan = %+v", out)
 	}
 	su, _ := url.Parse(out.ScannerURL)
@@ -59,14 +40,15 @@ func TestMarketScan(t *testing.T) {
 	}
 	for _, c := range out.Candidates {
 		u, _ := url.Parse(c.URL)
-		if u.Path != "/pt/strategy/"+c.Strategy || u.Query().Get("strike") == "" || u.Query().Get("expiry") == "" || len(c.Legs) == 0 {
+		if u.Path != "/pt/strategy/"+c.Strategy || u.Query().Get("strike") != "100" || u.Query().Get("expiry") != "123" || len(c.Legs) == 0 {
 			t.Fatalf("candidate %+v url %s", c.ScanCandidate, c.URL)
 		}
-		for _, l := range c.Legs {
-			if !strings.HasPrefix(l.Instrument, "BTC-") {
-				t.Fatalf("leg %+v", l)
-			}
-		}
+	}
+
+	// Ascending asks for no desc; no sort sends neither.
+	call(t, cs, "market_scan", map[string]any{"sort": "dte", "ascending": true}, &out)
+	if q := fs.Requests(api.Prefix + "scan")[1]; q.Get("sort") != "dte" || q.Has("desc") || q.Get("limit") != "10" {
+		t.Fatalf("ascending sent %v", q)
 	}
 	callInvalid(t, cs, "market_scan", map[string]any{"direction": "sideways"})
 	callInvalid(t, cs, "market_scan", map[string]any{"limit": 50})

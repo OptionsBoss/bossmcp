@@ -1,0 +1,8 @@
+{
+ "key": "/api/v1/strategies/no-such-strategy?lang=en",
+ "status": 404,
+ "body": {
+  "code": "not_found",
+  "message": "no strategy \"no-such-strategy\"; /api/v1/strategies lists every slug"
+ }
+}

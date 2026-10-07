@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -12,10 +11,8 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	api "github.com/OptionsBoss/boss-api"
-	"github.com/trumae/goboss/internal/api/apiserver"
-	"github.com/trumae/goboss/internal/pool"
-	"github.com/trumae/goboss/internal/strategy"
 
+	"github.com/OptionsBoss/bossmcp/internal/fakesite"
 	"github.com/OptionsBoss/bossmcp/internal/site"
 )
 
@@ -27,13 +24,21 @@ func connectClient(t *testing.T, defLang string) *sdk.ClientSession {
 	return connectWith(t, Config{Version: "test", Lang: defLang, Site: newSite(t, nil)})
 }
 
-// newSite is a site.Client talking to the real API handler (what
-// trumae.tech serves) in process.
-func newSite(t *testing.T, p *pool.Pool) *site.Client {
+// newSite is a site.Client on a fakesite (internal/fakesite): the BOSS
+// site's real, recorded content answers, and quotes as the market.
+func newSite(t *testing.T, quotes []api.Quote) *site.Client {
 	t.Helper()
-	srv := httptest.NewServer(apiserver.Handler(p))
-	t.Cleanup(srv.Close)
-	return site.New(srv.URL)
+	c, _ := newFake(t, quotes)
+	return c
+}
+
+// newFake is newSite plus the fake itself, for tests that set what the
+// scanner or paper endpoints answer, or check what was asked.
+func newFake(t *testing.T, quotes []api.Quote) (*site.Client, *fakesite.Site) {
+	t.Helper()
+	fs := fakesite.New(t)
+	fs.Quotes = quotes
+	return site.New(fs.URL()), fs
 }
 
 func connectWith(t *testing.T, cfg Config) *sdk.ClientSession {
@@ -145,12 +150,15 @@ func TestListToolsIsTheReadOnlySet(t *testing.T) {
 func TestToolsProxyTheSite(t *testing.T) {
 	cs := connectClient(t, "pt")
 	var list listStrategiesOut
+	// The site's catalog opens with Long Call; Portuguese names keep the
+	// English one in parentheses.
 	call(t, cs, "trumae_list_strategies", nil, &list)
-	if len(list.Strategies) != len(strategy.Strategies) || list.Strategies[0].Name != strategy.Localized(strategy.Strategies[0], "pt").Name {
+	if len(list.Strategies) < 50 || list.Strategies[0].Slug != "long-call" || list.Strategies[0].Name == "Long Call" ||
+		!strings.HasSuffix(list.Strategies[0].Name, "(Long Call)") {
 		t.Fatalf("default lang isn't the daemon's pt: %+v", list.Strategies[:1])
 	}
 	call(t, cs, "trumae_list_strategies", map[string]any{"lang": "en"}, &list)
-	if list.Strategies[0].Name != strategy.Strategies[0].Name {
+	if list.Strategies[0].Name != "Long Call" {
 		t.Fatal("lang argument ignored")
 	}
 	var res searchOut
@@ -209,8 +217,7 @@ func TestReadResources(t *testing.T) {
 		}
 		return res.Contents[0].Text
 	}
-	pt := strategy.Localized(mustStrategy(t, "covered-call"), "pt")
-	if md := read("trumae://strategies/covered-call?lang=pt"); !strings.HasPrefix(md, "# "+pt.Name+"\n") {
+	if md := read("trumae://strategies/covered-call?lang=pt"); !strings.HasPrefix(md, "# ") || !strings.Contains(strings.SplitN(md, "\n", 2)[0], "(Covered Call)") {
 		t.Fatalf("strategy markdown:\n%s", md)
 	}
 	if md := read("trumae://concepts/delta"); !strings.Contains(md, "## ") || strings.Contains(md, "<p>") {
@@ -225,15 +232,6 @@ func TestReadResources(t *testing.T) {
 	if _, err := cs.ReadResource(ctx, &sdk.ReadResourceParams{URI: "trumae://strategies/nope"}); err == nil {
 		t.Fatal("unknown strategy resource read succeeded")
 	}
-}
-
-func mustStrategy(t *testing.T, slug string) strategy.StrategyInfo {
-	t.Helper()
-	info, ok := strategy.BySlug(slug)
-	if !ok {
-		t.Fatalf("no strategy %q", slug)
-	}
-	return info
 }
 
 // The constraints are part of what the agent reads, not only enforced.

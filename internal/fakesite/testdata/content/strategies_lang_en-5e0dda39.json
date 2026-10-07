@@ -1,0 +1,762 @@
+{
+ "key": "/api/v1/strategies?lang=en",
+ "status": 200,
+ "body": {
+  "strategies": [
+   {
+    "slug": "long-call",
+    "name": "Long Call",
+    "classification": {
+     "proficiency": "Novice",
+     "direction": "Bullish",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Uncapped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/long-call"
+   },
+   {
+    "slug": "short-call",
+    "name": "Short Call (Naked Call)",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Bearish",
+     "volatility": "Low",
+     "risk": "Uncapped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/short-call"
+   },
+   {
+    "slug": "long-put",
+    "name": "Long Put",
+    "classification": {
+     "proficiency": "Novice",
+     "direction": "Bearish",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/long-put"
+   },
+   {
+    "slug": "short-put",
+    "name": "Short Put (Naked Put)",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Bullish",
+     "volatility": "Low",
+     "risk": "Uncapped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/short-put"
+   },
+   {
+    "slug": "covered-call",
+    "name": "Covered Call",
+    "classification": {
+     "proficiency": "Novice",
+     "direction": "Neutral",
+     "volatility": "Low",
+     "risk": "Uncapped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/covered-call"
+   },
+   {
+    "slug": "covered-put",
+    "name": "Covered Put",
+    "classification": {
+     "proficiency": "Expert",
+     "direction": "Bearish",
+     "volatility": "Low",
+     "risk": "Uncapped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/covered-put"
+   },
+   {
+    "slug": "protective-call",
+    "name": "Protective Call",
+    "classification": {
+     "proficiency": "Intermediate",
+     "direction": "Bearish",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/protective-call"
+   },
+   {
+    "slug": "protective-put",
+    "name": "Protective Put (Married Put)",
+    "classification": {
+     "proficiency": "Novice",
+     "direction": "Bullish",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Uncapped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/protective-put"
+   },
+   {
+    "slug": "bull-call-spread",
+    "name": "Bull Call Spread",
+    "classification": {
+     "proficiency": "Intermediate",
+     "direction": "Bullish",
+     "volatility": "N/A",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/bull-call-spread"
+   },
+   {
+    "slug": "bull-put-spread",
+    "name": "Bull Put Spread",
+    "classification": {
+     "proficiency": "Intermediate",
+     "direction": "Bullish",
+     "volatility": "N/A",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/bull-put-spread"
+   },
+   {
+    "slug": "bear-call-spread",
+    "name": "Bear Call Spread",
+    "classification": {
+     "proficiency": "Intermediate",
+     "direction": "Bearish",
+     "volatility": "N/A",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/bear-call-spread"
+   },
+   {
+    "slug": "bear-put-spread",
+    "name": "Bear Put Spread",
+    "classification": {
+     "proficiency": "Intermediate",
+     "direction": "Bearish",
+     "volatility": "N/A",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/bear-put-spread"
+   },
+   {
+    "slug": "long-straddle",
+    "name": "Long Straddle",
+    "classification": {
+     "proficiency": "Intermediate",
+     "direction": "Neutral",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Uncapped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/long-straddle"
+   },
+   {
+    "slug": "short-straddle",
+    "name": "Short Straddle",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "Low",
+     "risk": "Uncapped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/short-straddle"
+   },
+   {
+    "slug": "long-strangle",
+    "name": "Long Strangle",
+    "classification": {
+     "proficiency": "Intermediate",
+     "direction": "Neutral",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Uncapped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/long-strangle"
+   },
+   {
+    "slug": "short-strangle",
+    "name": "Short Strangle",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "Low",
+     "risk": "Uncapped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/short-strangle"
+   },
+   {
+    "slug": "strip",
+    "name": "Strip",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Bearish",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Uncapped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/strip"
+   },
+   {
+    "slug": "strap",
+    "name": "Strap",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Bullish",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Uncapped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/strap"
+   },
+   {
+    "slug": "long-call-butterfly",
+    "name": "Long Call Butterfly",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "Low",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/long-call-butterfly"
+   },
+   {
+    "slug": "short-call-butterfly",
+    "name": "Short Call Butterfly",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/short-call-butterfly"
+   },
+   {
+    "slug": "long-put-butterfly",
+    "name": "Long Put Butterfly",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "Low",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/long-put-butterfly"
+   },
+   {
+    "slug": "short-put-butterfly",
+    "name": "Short Put Butterfly",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/short-put-butterfly"
+   },
+   {
+    "slug": "short-iron-butterfly",
+    "name": "Short Iron Butterfly",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "Low",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/short-iron-butterfly"
+   },
+   {
+    "slug": "long-iron-butterfly",
+    "name": "Long Iron Butterfly",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/long-iron-butterfly"
+   },
+   {
+    "slug": "long-call-condor",
+    "name": "Long Call Condor",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "Low",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/long-call-condor"
+   },
+   {
+    "slug": "short-call-condor",
+    "name": "Short Call Condor",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/short-call-condor"
+   },
+   {
+    "slug": "long-put-condor",
+    "name": "Long Put Condor",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "Low",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/long-put-condor"
+   },
+   {
+    "slug": "short-put-condor",
+    "name": "Short Put Condor",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/short-put-condor"
+   },
+   {
+    "slug": "short-iron-condor",
+    "name": "Short Iron Condor",
+    "classification": {
+     "proficiency": "Intermediate",
+     "direction": "Neutral",
+     "volatility": "Low",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/short-iron-condor"
+   },
+   {
+    "slug": "long-iron-condor",
+    "name": "Long Iron Condor",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/long-iron-condor"
+   },
+   {
+    "slug": "long-call-calendar-spread",
+    "name": "Long Call Calendar Spread",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "Low",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/long-call-calendar-spread"
+   },
+   {
+    "slug": "short-call-calendar-spread",
+    "name": "Short Call Calendar Spread",
+    "classification": {
+     "proficiency": "Expert",
+     "direction": "Neutral",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/short-call-calendar-spread"
+   },
+   {
+    "slug": "long-put-calendar-spread",
+    "name": "Long Put Calendar Spread",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "Low",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/long-put-calendar-spread"
+   },
+   {
+    "slug": "short-put-calendar-spread",
+    "name": "Short Put Calendar Spread",
+    "classification": {
+     "proficiency": "Expert",
+     "direction": "Neutral",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/short-put-calendar-spread"
+   },
+   {
+    "slug": "call-diagonal-spread",
+    "name": "Call Diagonal Spread",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Bullish",
+     "volatility": "Low",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/call-diagonal-spread"
+   },
+   {
+    "slug": "put-diagonal-spread",
+    "name": "Put Diagonal Spread",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Bearish",
+     "volatility": "Low",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/put-diagonal-spread"
+   },
+   {
+    "slug": "double-diagonal",
+    "name": "Double Diagonal",
+    "classification": {
+     "proficiency": "Expert",
+     "direction": "Neutral",
+     "volatility": "Low",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/double-diagonal"
+   },
+   {
+    "slug": "diagonal-butterfly",
+    "name": "Diagonal Butterfly",
+    "classification": {
+     "proficiency": "Expert",
+     "direction": "Neutral",
+     "volatility": "Low",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/diagonal-butterfly"
+   },
+   {
+    "slug": "call-ratio-spread",
+    "name": "Call Ratio Spread (Front Spread)",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Bullish",
+     "volatility": "Low",
+     "risk": "Uncapped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/call-ratio-spread"
+   },
+   {
+    "slug": "put-ratio-spread",
+    "name": "Put Ratio Spread (Front Spread)",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Bearish",
+     "volatility": "Low",
+     "risk": "Uncapped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/put-ratio-spread"
+   },
+   {
+    "slug": "call-ratio-backspread",
+    "name": "Call Ratio Backspread",
+    "classification": {
+     "proficiency": "Expert",
+     "direction": "Bullish",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Uncapped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/call-ratio-backspread"
+   },
+   {
+    "slug": "put-ratio-backspread",
+    "name": "Put Ratio Backspread",
+    "classification": {
+     "proficiency": "Expert",
+     "direction": "Bearish",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/put-ratio-backspread"
+   },
+   {
+    "slug": "long-call-ladder",
+    "name": "Long Call Ladder (Christmas Tree)",
+    "classification": {
+     "proficiency": "Expert",
+     "direction": "Bullish",
+     "volatility": "Low",
+     "risk": "Uncapped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/long-call-ladder"
+   },
+   {
+    "slug": "short-call-ladder",
+    "name": "Short Call Ladder",
+    "classification": {
+     "proficiency": "Expert",
+     "direction": "Bullish",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Uncapped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/short-call-ladder"
+   },
+   {
+    "slug": "long-put-ladder",
+    "name": "Long Put Ladder",
+    "classification": {
+     "proficiency": "Expert",
+     "direction": "Bearish",
+     "volatility": "Low",
+     "risk": "Uncapped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/long-put-ladder"
+   },
+   {
+    "slug": "short-put-ladder",
+    "name": "Short Put Ladder",
+    "classification": {
+     "proficiency": "Expert",
+     "direction": "Bearish",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/short-put-ladder"
+   },
+   {
+    "slug": "synthetic-long-stock",
+    "name": "Synthetic Long Stock",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Bullish",
+     "volatility": "N/A",
+     "risk": "Uncapped",
+     "reward": "Uncapped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/synthetic-long-stock"
+   },
+   {
+    "slug": "synthetic-short-stock",
+    "name": "Synthetic Short Stock",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Bearish",
+     "volatility": "N/A",
+     "risk": "Uncapped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/synthetic-short-stock"
+   },
+   {
+    "slug": "synthetic-long-call",
+    "name": "Synthetic Long Call",
+    "classification": {
+     "proficiency": "Intermediate",
+     "direction": "Bullish",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Uncapped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/synthetic-long-call"
+   },
+   {
+    "slug": "synthetic-short-call",
+    "name": "Synthetic Short Call",
+    "classification": {
+     "proficiency": "Expert",
+     "direction": "Bearish",
+     "volatility": "Low",
+     "risk": "Uncapped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/synthetic-short-call"
+   },
+   {
+    "slug": "synthetic-long-put",
+    "name": "Synthetic Long Put",
+    "classification": {
+     "proficiency": "Intermediate",
+     "direction": "Bearish",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/synthetic-long-put"
+   },
+   {
+    "slug": "synthetic-short-put",
+    "name": "Synthetic Short Put",
+    "classification": {
+     "proficiency": "Intermediate",
+     "direction": "Bullish",
+     "volatility": "Low",
+     "risk": "Uncapped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/synthetic-short-put"
+   },
+   {
+    "slug": "long-combo",
+    "name": "Long Combo",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Bullish",
+     "volatility": "N/A",
+     "risk": "Uncapped",
+     "reward": "Uncapped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/long-combo"
+   },
+   {
+    "slug": "short-combo",
+    "name": "Short Combo",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Bearish",
+     "volatility": "N/A",
+     "risk": "Uncapped",
+     "reward": "Capped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/short-combo"
+   },
+   {
+    "slug": "long-box",
+    "name": "Long Box",
+    "classification": {
+     "proficiency": "Expert",
+     "direction": "Neutral",
+     "volatility": "N/A",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/long-box"
+   },
+   {
+    "slug": "short-box",
+    "name": "Short Box",
+    "classification": {
+     "proficiency": "Expert",
+     "direction": "Neutral",
+     "volatility": "N/A",
+     "risk": "Capped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/short-box"
+   },
+   {
+    "slug": "long-guts",
+    "name": "Long Guts",
+    "classification": {
+     "proficiency": "Advanced",
+     "direction": "Neutral",
+     "volatility": "High",
+     "risk": "Capped",
+     "reward": "Uncapped",
+     "type": "Capital Gain"
+    },
+    "path": "/strategy/long-guts"
+   },
+   {
+    "slug": "short-guts",
+    "name": "Short Guts",
+    "classification": {
+     "proficiency": "Expert",
+     "direction": "Neutral",
+     "volatility": "Low",
+     "risk": "Uncapped",
+     "reward": "Capped",
+     "type": "Income"
+    },
+    "path": "/strategy/short-guts"
+   }
+  ]
+ }
+}

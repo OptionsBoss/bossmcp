@@ -1,0 +1,58 @@
+{
+ "key": "/api/v1/strategies/long-call?lang=pt",
+ "status": 200,
+ "body": {
+  "slug": "long-call",
+  "name": "Compra de Call (Long Call)",
+  "classification": {
+   "proficiency": "Iniciante",
+   "direction": "Altista",
+   "volatility": "Alta",
+   "risk": "Limitado",
+   "reward": "Ilimitado",
+   "type": "Ganho de Capital"
+  },
+  "description": "Comprar uma call para lucrar com uma alta do ativo-objeto, pagando um prêmio fixo por uma participação ilimitada na alta.",
+  "setup": [
+   "Compre uma call, tipicamente no dinheiro ou próxima dele.",
+   "Escolha um vencimento que dê espaço para o movimento esperado acontecer."
+  ],
+  "legs": [
+   {
+    "right": "Call",
+    "position": "Comprada",
+    "ratio": 1,
+    "strike_offset": 0
+   }
+  ],
+  "context": "Usada quando você espera um movimento de alta considerável e quer exposição alavancada sem o desembolso de capital de possuir o ativo-objeto diretamente.",
+  "risk_profile": "A perda máxima é o prêmio pago, realizada se o ativo-objeto terminar no strike ou abaixo dele. O ganho máximo é, em teoria, ilimitado conforme o ativo-objeto sobe.",
+  "pros": [
+   "Perda máxima pequena e conhecida.",
+   "Participação ilimitada na alta.",
+   "Exige muito menos capital do que comprar o ativo-objeto."
+  ],
+  "cons": [
+   "O prêmio se deteriora a cada dia que passa sem movimento.",
+   "O ativo-objeto precisa se mover o suficiente para superar o ponto de equilíbrio antes do vencimento, não basta acertar a direção."
+  ],
+  "time_effect": "A passagem do tempo trabalha contra a posição; o theta corrói o prêmio todo dia, acelerando perto do vencimento.",
+  "volatility_effect": "Uma alta na volatilidade implícita aumenta o valor da opção e ajuda a posição mesmo antes de o ativo-objeto se mover.",
+  "related": [
+   {
+    "slug": "synthetic-long-call",
+    "name": "Call Sintética Comprada (Synthetic Long Call)"
+   },
+   {
+    "slug": "bull-call-spread",
+    "name": "Trava de Alta com Calls (Bull Call Spread)"
+   },
+   {
+    "slug": "protective-put",
+    "name": "Put de Proteção / Put Casada (Protective Put)"
+   }
+  ],
+  "path": "/strategy/long-call",
+  "markdown": "# Compra de Call (Long Call)\n\n- **Proficiência:** Iniciante\n- **Direção:** Altista\n- **Volatilidade:** Alta\n- **Risco:** Limitado\n- **Retorno:** Ilimitado\n- **Tipo:** Ganho de Capital\n\n## Descrição\n\nComprar uma call para lucrar com uma alta do ativo-objeto, pagando um prêmio fixo por uma participação ilimitada na alta.\n\n## Montagem\n\n- Compre uma call, tipicamente no dinheiro ou próxima dele.\n- Escolha um vencimento que dê espaço para o movimento esperado acontecer.\n\n## Pernas\n\n- Comprada 1× Call — Strike ATM\n\n## Contexto\n\nUsada quando você espera um movimento de alta considerável e quer exposição alavancada sem o desembolso de capital de possuir o ativo-objeto diretamente.\n\n## Perfil de Risco\n\nA perda máxima é o prêmio pago, realizada se o ativo-objeto terminar no strike ou abaixo dele. O ganho máximo é, em teoria, ilimitado conforme o ativo-objeto sobe.\n\n## Vantagens\n\n- Perda máxima pequena e conhecida.\n- Participação ilimitada na alta.\n- Exige muito menos capital do que comprar o ativo-objeto.\n\n## Desvantagens\n\n- O prêmio se deteriora a cada dia que passa sem movimento.\n- O ativo-objeto precisa se mover o suficiente para superar o ponto de equilíbrio antes do vencimento, não basta acertar a direção.\n\n## Efeito do Tempo\n\nA passagem do tempo trabalha contra a posição; o theta corrói o prêmio todo dia, acelerando perto do vencimento.\n\n## Efeito da Volatilidade\n\nUma alta na volatilidade implícita aumenta o valor da opção e ajuda a posição mesmo antes de o ativo-objeto se mover.\n\n## Estratégias Parecidas\n\n- [Call Sintética Comprada (Synthetic Long Call)](/strategy/synthetic-long-call)\n- [Trava de Alta com Calls (Bull Call Spread)](/strategy/bull-call-spread)\n- [Put de Proteção / Put Casada (Protective Put)](/strategy/protective-put)\n"
+ }
+}

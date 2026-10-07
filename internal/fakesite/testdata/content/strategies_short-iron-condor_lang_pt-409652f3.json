@@ -1,0 +1,80 @@
+{
+ "key": "/api/v1/strategies/short-iron-condor?lang=pt",
+ "status": 200,
+ "body": {
+  "slug": "short-iron-condor",
+  "name": "Condor de Ferro Vendido (Short Iron Condor)",
+  "classification": {
+   "proficiency": "Intermediário",
+   "direction": "Neutro",
+   "volatility": "Baixa",
+   "risk": "Limitado",
+   "reward": "Limitado",
+   "type": "Renda"
+  },
+  "description": "Vender um spread de puts abaixo do mercado e um spread de calls acima dele, embolsando um crédito líquido mantido integralmente se o ativo-objeto ficar entre os dois strikes vendidos.",
+  "setup": [
+   "Venda um spread de puts: venda uma put mais próxima do dinheiro, compre uma put mais distante como proteção.",
+   "Venda um spread de calls: venda uma call mais próxima do dinheiro, compre uma call mais distante como proteção, mesmo vencimento."
+  ],
+  "legs": [
+   {
+    "right": "Put",
+    "position": "Comprada",
+    "ratio": 1,
+    "strike_offset": -2,
+    "width_adjustable": true
+   },
+   {
+    "right": "Put",
+    "position": "Vendida",
+    "ratio": 1,
+    "strike_offset": -1,
+    "width_adjustable": true
+   },
+   {
+    "right": "Call",
+    "position": "Vendida",
+    "ratio": 1,
+    "strike_offset": 1,
+    "width_adjustable": true
+   },
+   {
+    "right": "Call",
+    "position": "Comprada",
+    "ratio": 1,
+    "strike_offset": 2,
+    "width_adjustable": true
+   }
+  ],
+  "context": "Uma das estratégias de renda mais usadas: uma aposta de risco definido de que o ativo-objeto fica dentro de uma faixa até o vencimento.",
+  "risk_profile": "O ganho máximo é o crédito líquido recebido, em qualquer ponto entre os dois strikes vendidos. A perda máxima é a largura de qualquer um dos spreads menos esse crédito.",
+  "pros": [
+   "Embolsa um crédito antecipadamente.",
+   "Risco definido e limitado nos dois lados.",
+   "Faixa de lucro larga comparada a um short straddle ou short iron butterfly."
+  ],
+  "cons": [
+   "O ganho máximo é modesto em relação ao capital ou margem exigidos.",
+   "Quatro pernas significam mais taxas de negociação e mais para administrar."
+  ],
+  "time_effect": "A passagem do tempo favorece a posição perto do vencimento, desde que o ativo-objeto fique entre os dois strikes vendidos.",
+  "volatility_effect": "Uma queda na volatilidade implícita ajuda a posição; uma alta prejudica, pois eleva a chance de um movimento para fora da faixa.",
+  "related": [
+   {
+    "slug": "short-strangle",
+    "name": "Short Strangle"
+   },
+   {
+    "slug": "long-call-condor",
+    "name": "Condor Comprado com Calls (Long Call Condor)"
+   },
+   {
+    "slug": "long-put-condor",
+    "name": "Condor Comprado com Puts (Long Put Condor)"
+   }
+  ],
+  "path": "/strategy/short-iron-condor",
+  "markdown": "# Condor de Ferro Vendido (Short Iron Condor)\n\n- **Proficiência:** Intermediário\n- **Direção:** Neutro\n- **Volatilidade:** Baixa\n- **Risco:** Limitado\n- **Retorno:** Limitado\n- **Tipo:** Renda\n\n## Descrição\n\nVender um spread de puts abaixo do mercado e um spread de calls acima dele, embolsando um crédito líquido mantido integralmente se o ativo-objeto ficar entre os dois strikes vendidos.\n\n## Montagem\n\n- Venda um spread de puts: venda uma put mais próxima do dinheiro, compre uma put mais distante como proteção.\n- Venda um spread de calls: venda uma call mais próxima do dinheiro, compre uma call mais distante como proteção, mesmo vencimento.\n\n## Pernas\n\n- Comprada 1× Put — Strike ATM-2\n- Vendida 1× Put — Strike ATM-1\n- Vendida 1× Call — Strike ATM+1\n- Comprada 1× Call — Strike ATM+2\n\n## Contexto\n\nUma das estratégias de renda mais usadas: uma aposta de risco definido de que o ativo-objeto fica dentro de uma faixa até o vencimento.\n\n## Perfil de Risco\n\nO ganho máximo é o crédito líquido recebido, em qualquer ponto entre os dois strikes vendidos. A perda máxima é a largura de qualquer um dos spreads menos esse crédito.\n\n## Vantagens\n\n- Embolsa um crédito antecipadamente.\n- Risco definido e limitado nos dois lados.\n- Faixa de lucro larga comparada a um short straddle ou short iron butterfly.\n\n## Desvantagens\n\n- O ganho máximo é modesto em relação ao capital ou margem exigidos.\n- Quatro pernas significam mais taxas de negociação e mais para administrar.\n\n## Efeito do Tempo\n\nA passagem do tempo favorece a posição perto do vencimento, desde que o ativo-objeto fique entre os dois strikes vendidos.\n\n## Efeito da Volatilidade\n\nUma queda na volatilidade implícita ajuda a posição; uma alta prejudica, pois eleva a chance de um movimento para fora da faixa.\n\n## Estratégias Parecidas\n\n- [Short Strangle](/strategy/short-strangle)\n- [Condor Comprado com Calls (Long Call Condor)](/strategy/long-call-condor)\n- [Condor Comprado com Puts (Long Put Condor)](/strategy/long-put-condor)\n"
+ }
+}

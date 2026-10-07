@@ -41,6 +41,7 @@ func fixtureSource(now time.Time, bidCoin, askCoin float64) *fakeSource {
 		Exchange: "deribit", Currency: "BTC", Instrument: inst, Right: "call", Strike: 100000,
 		Bid: bidCoin * und, Ask: askCoin * und, Mid: (bidCoin + askCoin) / 2 * und,
 		BidSize: 5, AskSize: 3, Underlying: und, IndexPrice: 99900, UpdatedAt: now,
+		FeeRate: 0.0003, FeeCap: 0.125, // Deribit's schedule, as the site quotes it
 	}}
 }
 

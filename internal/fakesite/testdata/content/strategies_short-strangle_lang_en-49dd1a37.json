@@ -1,0 +1,63 @@
+{
+ "key": "/api/v1/strategies/short-strangle?lang=en",
+ "status": 200,
+ "body": {
+  "slug": "short-strangle",
+  "name": "Short Strangle",
+  "classification": {
+   "proficiency": "Advanced",
+   "direction": "Neutral",
+   "volatility": "Low",
+   "risk": "Uncapped",
+   "reward": "Capped",
+   "type": "Income"
+  },
+  "description": "Selling an out-of-the-money call and an out-of-the-money put, collecting premium on a bet that the underlying stays within a range.",
+  "setup": [
+   "Sell one out-of-the-money call.",
+   "Sell one out-of-the-money put, same expiry."
+  ],
+  "legs": [
+   {
+    "right": "Call",
+    "position": "Short",
+    "ratio": 1,
+    "strike_offset": 1,
+    "width_adjustable": true
+   },
+   {
+    "right": "Put",
+    "position": "Short",
+    "ratio": 1,
+    "strike_offset": -1,
+    "width_adjustable": true
+   }
+  ],
+  "context": "Used when a large move is considered unlikely; the wider strikes than a short straddle give the underlying more room before the position starts to lose.",
+  "risk_profile": "Maximum gain is the combined premium collected, realized if the underlying finishes between the two strikes. Loss grows without bound on a large move in either direction.",
+  "pros": [
+   "Wider profit range than a short straddle.",
+   "Collects premium up front.",
+   "Benefits from a drop in implied volatility."
+  ],
+  "cons": [
+   "Unlimited loss potential on a large move.",
+   "Requires significant margin.",
+   "Smaller premium collected than a short straddle for the same underlying."
+  ],
+  "time_effect": "Time decay favors the position every day the underlying stays between the two strikes.",
+  "volatility_effect": "A rise in implied volatility hurts the position by inflating the value of both short options.",
+  "related": [
+   {
+    "slug": "short-straddle",
+    "name": "Short Straddle"
+   },
+   {
+    "slug": "short-iron-condor",
+    "name": "Short Iron Condor"
+   }
+  ],
+  "path": "/strategy/short-strangle",
+  "markdown": "# Short Strangle\n\n- **Proficiency:** Advanced\n- **Direction:** Neutral\n- **Volatility:** Low\n- **Risk:** Uncapped\n- **Reward:** Capped\n- **Type:** Income\n\n## Description\n\nSelling an out-of-the-money call and an out-of-the-money put, collecting premium on a bet that the underlying stays within a range.\n\n## Setup\n\n- Sell one out-of-the-money call.\n- Sell one out-of-the-money put, same expiry.\n\n## Legs\n\n- Short 1× Call — Strike ATM+1\n- Short 1× Put — Strike ATM-1\n\n## Context\n\nUsed when a large move is considered unlikely; the wider strikes than a short straddle give the underlying more room before the position starts to lose.\n\n## Risk Profile\n\nMaximum gain is the combined premium collected, realized if the underlying finishes between the two strikes. Loss grows without bound on a large move in either direction.\n\n## Pros\n\n- Wider profit range than a short straddle.\n- Collects premium up front.\n- Benefits from a drop in implied volatility.\n\n## Cons\n\n- Unlimited loss potential on a large move.\n- Requires significant margin.\n- Smaller premium collected than a short straddle for the same underlying.\n\n## Effect of Time\n\nTime decay favors the position every day the underlying stays between the two strikes.\n\n## Effect of Volatility\n\nA rise in implied volatility hurts the position by inflating the value of both short options.\n\n## Look-Alike Strategies\n\n- [Short Straddle](/strategy/short-straddle)\n- [Short Iron Condor](/strategy/short-iron-condor)\n"
+ }
+}

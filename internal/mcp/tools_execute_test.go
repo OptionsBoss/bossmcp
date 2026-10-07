@@ -7,8 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trumae/goboss/internal/domain"
-	"github.com/trumae/goboss/internal/pool"
+	api "github.com/OptionsBoss/boss-api"
 
 	"github.com/OptionsBoss/bossmcp/internal/notify"
 	"github.com/OptionsBoss/bossmcp/internal/secrets"
@@ -201,14 +200,14 @@ func TestMainnetPreviewInPrompt(t *testing.T) {
 	f := newTradingFixture(t, approve)
 	f.accounts.SetDefault("deribit", "hedge")
 	f.trading.AllowMainnetOrders = true
-	p := pool.New()
 	now := time.Now()
-	p.Ingest(&domain.OptionQuote{
-		Exchange: "deribit", Currency: "BTC", Instrument: inst, Right: domain.Call, Strike: 100000,
-		Expiry: now.Add(720 * time.Hour), Bid: 1200, Ask: 1300, Cost: 1250, BidSize: 5, AskSize: 3,
-		Underlying: 100000, UpdatedAt: now,
-	})
-	f.trading.Quotes = newSite(t, p)
+	// Deribit's fee schedule, as the site quotes it: 0.03% of the
+	// underlying, capped at 12.5% of the premium.
+	f.trading.Quotes = newSite(t, []api.Quote{{
+		Exchange: "deribit", Currency: "BTC", Instrument: inst, Right: "call", Strike: 100000,
+		Expiry: now.Add(720 * time.Hour), Bid: 1200, Ask: 1300, Mid: 1250, BidSize: 5, AskSize: 3,
+		Underlying: 100000, UpdatedAt: now, FeeRate: 0.0003, FeeCap: 0.125,
+	}})
 	args := map[string]any{"venue": "deribit", "instrument": inst, "side": "buy", "amount": 0.5, "price": 0.014}
 	var out orderOut
 	call(t, f.cs, "venue_place_order", args, &out)

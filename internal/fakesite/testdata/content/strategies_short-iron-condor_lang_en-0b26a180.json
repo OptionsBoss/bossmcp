@@ -1,0 +1,80 @@
+{
+ "key": "/api/v1/strategies/short-iron-condor?lang=en",
+ "status": 200,
+ "body": {
+  "slug": "short-iron-condor",
+  "name": "Short Iron Condor",
+  "classification": {
+   "proficiency": "Intermediate",
+   "direction": "Neutral",
+   "volatility": "Low",
+   "risk": "Capped",
+   "reward": "Capped",
+   "type": "Income"
+  },
+  "description": "Selling a put spread below the market and a call spread above it, collecting a net credit that is kept in full if the underlying stays between the two short strikes.",
+  "setup": [
+   "Sell a put spread: sell a put closer to the money, buy a put further out for protection.",
+   "Sell a call spread: sell a call closer to the money, buy a call further out for protection, same expiry."
+  ],
+  "legs": [
+   {
+    "right": "Put",
+    "position": "Long",
+    "ratio": 1,
+    "strike_offset": -2,
+    "width_adjustable": true
+   },
+   {
+    "right": "Put",
+    "position": "Short",
+    "ratio": 1,
+    "strike_offset": -1,
+    "width_adjustable": true
+   },
+   {
+    "right": "Call",
+    "position": "Short",
+    "ratio": 1,
+    "strike_offset": 1,
+    "width_adjustable": true
+   },
+   {
+    "right": "Call",
+    "position": "Long",
+    "ratio": 1,
+    "strike_offset": 2,
+    "width_adjustable": true
+   }
+  ],
+  "context": "One of the most widely used income strategies: a defined-risk bet that the underlying stays within a range through expiry.",
+  "risk_profile": "Maximum gain is the net credit received, anywhere between the two short strikes. Maximum loss is the width of either spread minus that credit.",
+  "pros": [
+   "Collects a credit up front.",
+   "Defined, capped risk on both sides.",
+   "Wide profit range compared to a short straddle or short iron butterfly."
+  ],
+  "cons": [
+   "Maximum gain is modest relative to the capital or margin required.",
+   "Four legs means more trading fees and more to manage."
+  ],
+  "time_effect": "Time decay favors the position as expiry nears, so long as the underlying stays between the two short strikes.",
+  "volatility_effect": "A drop in implied volatility helps the position; a rise hurts it, since it raises the odds of a move outside the range.",
+  "related": [
+   {
+    "slug": "short-strangle",
+    "name": "Short Strangle"
+   },
+   {
+    "slug": "long-call-condor",
+    "name": "Long Call Condor"
+   },
+   {
+    "slug": "long-put-condor",
+    "name": "Long Put Condor"
+   }
+  ],
+  "path": "/strategy/short-iron-condor",
+  "markdown": "# Short Iron Condor\n\n- **Proficiency:** Intermediate\n- **Direction:** Neutral\n- **Volatility:** Low\n- **Risk:** Capped\n- **Reward:** Capped\n- **Type:** Income\n\n## Description\n\nSelling a put spread below the market and a call spread above it, collecting a net credit that is kept in full if the underlying stays between the two short strikes.\n\n## Setup\n\n- Sell a put spread: sell a put closer to the money, buy a put further out for protection.\n- Sell a call spread: sell a call closer to the money, buy a call further out for protection, same expiry.\n\n## Legs\n\n- Long 1× Put — Strike ATM-2\n- Short 1× Put — Strike ATM-1\n- Short 1× Call — Strike ATM+1\n- Long 1× Call — Strike ATM+2\n\n## Context\n\nOne of the most widely used income strategies: a defined-risk bet that the underlying stays within a range through expiry.\n\n## Risk Profile\n\nMaximum gain is the net credit received, anywhere between the two short strikes. Maximum loss is the width of either spread minus that credit.\n\n## Pros\n\n- Collects a credit up front.\n- Defined, capped risk on both sides.\n- Wide profit range compared to a short straddle or short iron butterfly.\n\n## Cons\n\n- Maximum gain is modest relative to the capital or margin required.\n- Four legs means more trading fees and more to manage.\n\n## Effect of Time\n\nTime decay favors the position as expiry nears, so long as the underlying stays between the two short strikes.\n\n## Effect of Volatility\n\nA drop in implied volatility helps the position; a rise hurts it, since it raises the odds of a move outside the range.\n\n## Look-Alike Strategies\n\n- [Short Strangle](/strategy/short-strangle)\n- [Long Call Condor](/strategy/long-call-condor)\n- [Long Put Condor](/strategy/long-put-condor)\n"
+ }
+}

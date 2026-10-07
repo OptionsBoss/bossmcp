@@ -109,6 +109,17 @@ func addPaperTools(s *sdk.Server, src *site.Client, defLang string, env *toolEnv
 	common := edits{
 		"venue": oneOf(secrets.Venues...), "lang": oneOf(api.Langs...), "margin_model": oneOf("pm", "std"),
 		"qty": positive, "collateral_usd": positive,
+		// Each leg's side and size, constrained inside the array's items.
+		"legs": func(s *jsonschema.Schema) {
+			if s.Items == nil {
+				return
+			}
+			props := s.Items.Properties
+			oneOf("buy", "sell")(props["side"])
+			one := 1.0
+			props["ratio"].Minimum = &one
+			positive(props["price_usd"])
+		},
 	}
 	strategyName := func(ctx context.Context, slug, lang string) string {
 		if slug == "" {

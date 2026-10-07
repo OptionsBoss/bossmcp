@@ -131,7 +131,7 @@ func TestListToolsIsTheReadOnlySet(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	want := []string{"bossmcp_status", "market_get_chain", "market_get_quote", "market_list_expiries", "market_list_markets",
+	want := []string{"bossmcp_status", "market_get_chain", "market_get_quote", "market_list_expiries", "market_list_markets", "market_scan",
 		"paper_analyze", "paper_suggest_adjustments",
 		"trumae_get_concept", "trumae_get_glossary", "trumae_get_strategy",
 		"trumae_list_articles", "trumae_list_strategies", "trumae_page_url", "trumae_search"}

@@ -33,8 +33,11 @@ trumae_get_concept and trumae_get_glossary explain terms. Content tools
 take lang (en, es, pt). Markdown links point to trumae:// resources.
 
 Market: market_list_markets, market_list_expiries, then market_get_chain
-or market_get_quote give real instrument names and prices. This data is
-the venues' MAINNET; testnet uses similar names at different prices.
+or market_get_quote give real instrument names and prices. market_scan
+runs BOSS's scanner: ranked structures across venues and expiries, scored
+after costs, each with its legs (ready for paper_analyze) and a page url.
+This data is the venues' MAINNET; testnet uses similar names at
+different prices.
 
 Paper (simulation, never trades): paper_analyze gives a structure's P&L,
 Greeks, max profit/loss, breakevens, probability of profit, margin and
@@ -117,6 +120,7 @@ func NewServer(cfg Config) *sdk.Server {
 	addMarketTools(s, cfg.Site, cfg.Lang, env)
 	addLinkTool(s, cfg.Site, cfg.Lang, env)
 	addPaperTools(s, cfg.Site, cfg.Lang, env)
+	addScanTool(s, cfg.Site, cfg.Lang, env)
 	addResources(s, cfg.Site, cfg.Lang, cfg.Pause)
 	addPrompts(s)
 	if cfg.Accounts != nil {

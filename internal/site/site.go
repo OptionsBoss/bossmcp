@@ -260,3 +260,12 @@ func (c *Client) PaperAdjust(ctx context.Context, in PaperInput, mode, slug stri
 	err := c.get(ctx, "paper/adjust", q, &out, false)
 	return out, err
 }
+
+// Scan is the site's scanner (/api/v1/scan) with the scanner page's own
+// filter parameters. Never cached here: the site already shares one
+// background-refreshed computation among every caller.
+func (c *Client) Scan(ctx context.Context, filters url.Values) (api.ScanResult, error) {
+	var out api.ScanResult
+	err := c.get(ctx, "scan", filters, &out, false)
+	return out, err
+}

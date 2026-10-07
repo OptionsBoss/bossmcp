@@ -126,6 +126,7 @@ and secret. OKX also needs its passphrase.
 |---|---|---|
 | `bossmcp_status` | What BOSSMCP can do right now: venues it can trade, each venue's default account and network, whether orders may go to mainnet, the consent timeout, and whether the BOSS site answers | No |
 | `trumae_list_strategies`, `trumae_get_strategy`, `trumae_search`, `trumae_get_concept`, `trumae_list_articles`, `trumae_get_glossary` | BOSS content, in en/es/pt | No |
+| `market_scan` | BOSS's **scanner**: every scanned strategy built at live prices across venues, underlyings and expiries, scored after execution costs (net cost or credit, max profit/loss, reward/risk, probability of profit, delta) and ranked. Filters: venue, underlying, market view, proficiency, strategy, days to expiry, ranking. Each candidate has its legs by instrument (ready for `paper_analyze`) and a `url` to its strategy page set to it; plus the scanner page with the same filters | No |
 | `trumae_page_url` | A link to the BOSS site page that shows it live, already set up: a strategy page on a venue, expiry and strike, the scanner with filters, a dashboard, an article. Content, market and paper answers also carry their own `url` | No |
 | `paper_analyze` | BOSS's paper trading analysis of a structure: P&L if closed now, Greeks, max profit/loss, breakevens, probability of profit, margin, and **signals** (tested short leg, high margin use, gamma near expiry, most of the profit captured). Hypothetical legs, a real position with its fills, or an earlier result. Its `url` opens it in the site's paper trading | No (simulation) |
 | `paper_suggest_adjustments` | Prices the alternatives, adjustments (close or move a leg, add a wing, convert into a strategy, delta-hedge) or rolls to later expiries, against keeping and closing: trades, cost and the position each leaves | No (simulation) |
@@ -156,6 +157,7 @@ list them; Claude Code, for instance, shows them as slash commands named
 
 | Prompt | Arguments | What it does |
 |---|---|---|
+| `find_opportunities` | `direction?`, `currency?`, `venue?`, `max_dte?`, `lang?` | Runs the scanner for a market view, tabulates the best-ranked structures with links, explains how the top ones differ, and paper-simulates the one you pick. Never places orders |
 | `explain_strategy` | `strategy`, `lang?` | Explains a strategy from BOSS's content: when to use it, legs, risk and reward. Never touches your account |
 | `review_account` | `venue?` | Summarizes balances, positions and open orders, and flags anything that needs attention. Read only |
 | `plan_strategy_orders` | `strategy`, `venue?`, `currency?`, `expiry?`, `size?` | Turns a strategy into concrete, priced limit orders, waits for your go-ahead in the chat, then places them one leg at a time, one approval each |
@@ -274,7 +276,22 @@ shows the order being cancelled. One approval covers exactly one action.
    If you reject the second leg, the AI stops, tells you the first is
    live, and doesn't undo it on its own.
 
-### 7. Signals on a position, and what to do about them
+### 7. Find structures for a market view
+
+> *"I think BTC stays in a range for the next two weeks. What fits?"*
+> (or the `find_opportunities` prompt with direction `neutral`, currency
+> `BTC`, max_dte `14`)
+
+`market_scan {"direction": "neutral", "currency": "BTC", "max_dte": 14}`
+returns the scanner's ranking, by probability of profit unless you ask
+otherwise. Each candidate comes with its strategy, expiry, strikes, net
+credit or cost after the spread and fees, max profit, max loss,
+reward/risk, probability of profit, its legs by instrument, and a `url`
+that opens its strategy page set to exactly that expiry, strike and
+width. A `scanner_url` opens the full ranking with the same filters. Pick
+one and the AI can hand its legs straight to `paper_analyze`.
+
+### 8. Signals on a position, and what to do about them
 
 > *"Analyze my Deribit positions. Anything I should look at?"* (or the
 > `review_account` prompt)
@@ -302,7 +319,7 @@ Every paper answer carries a `url`. It opens that exact position in the
 BOSS site's paper trading page, imported into your browser, with live
 charts and the same Roll/Adjust panel.
 
-### 8. "Show me"
+### 9. "Show me"
 
 > *"Show me that iron condor on Friday's expiry."*
 
@@ -315,7 +332,7 @@ The page shows the live payoff chart, Greeks and the cost to put it on.
 The AI is told to offer links like this whenever a chart beats a
 paragraph.
 
-### 9. Pausing
+### 10. Pausing
 
 Click **Pause AI** in the tray. For the next hour, or until you click it
 again, every request answers:
@@ -326,7 +343,7 @@ again, every request answers:
 
 That covers reads too. A well-behaved assistant stops and tells you.
 
-### 10. Switch which account the AI uses
+### 11. Switch which account the AI uses
 
 > *"Use my 'hedge' Deribit account from now on."*
 

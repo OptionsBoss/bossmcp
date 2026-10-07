@@ -31,6 +31,50 @@ func arg(name, desc string, required bool) *sdk.PromptArgument {
 var prompts = []promptDef{
 	{
 		prompt: &sdk.Prompt{
+			Name:        "find_opportunities",
+			Title:       "Find option structures",
+			Description: "Run BOSS's scanner for a market view and present the best-ranked structures, with links to see each one on the site and an optional paper simulation.",
+			Arguments: []*sdk.PromptArgument{
+				arg("direction", "market view: bullish, bearish or neutral (default: any)", false),
+				arg("currency", "underlying, e.g. BTC (default: any)", false),
+				arg("venue", "deribit, okx or bybit (default: any)", false),
+				arg("max_dte", "at most this many days to expiry (default: any)", false),
+				arg("lang", "answer language: en, es or pt (default: BOSSMCP's)", false),
+			},
+		},
+		build: func(a map[string]string) (string, error) {
+			view := strings.ToLower(strings.TrimSpace(a["direction"]))
+			if view != "" && !slices.Contains([]string{"bullish", "bearish", "neutral"}, view) {
+				return "", fmt.Errorf("direction is bullish, bearish or neutral")
+			}
+			if v := strings.TrimSpace(a["venue"]); v != "" {
+				if _, err := venueArg(v); err != nil {
+					return "", err
+				}
+			}
+			var scope []string
+			for _, kv := range [][2]string{{"direction", view}, {"currency", strings.ToUpper(strings.TrimSpace(a["currency"]))},
+				{"venue", strings.ToLower(strings.TrimSpace(a["venue"]))}, {"max_dte", strings.TrimSpace(a["max_dte"])}, {"lang", a["lang"]}} {
+				if kv[1] != "" {
+					scope = append(scope, kv[0]+"="+kv[1])
+				}
+			}
+			filters := "no filters"
+			if len(scope) > 0 {
+				filters = strings.Join(scope, ", ")
+			}
+			return fmt.Sprintf(`Find option structures with BOSS's scanner (%s).
+
+1. Call market_scan with those filters and limit 8, ranked by probability of profit unless I asked otherwise.
+2. Show the candidates in a table: strategy, venue and underlying, expiry and days left, strikes, net cost or credit, max profit, max loss, reward/risk and probability of profit. Give each candidate's url and the scanner_url for the full ranking. Say how old the ranking is and that it is mainnet data, scored after execution costs.
+3. Explain in plain words how the top 2-3 differ (risk shape, what they need the market to do); use trumae_get_strategy or trumae_get_concept for anything I may not know.
+4. If I pick one, run paper_analyze on its legs (strategy set to its slug) and show the result, its signals and its url.
+
+Do not place any order. If I want to trade one, follow plan_strategy_orders' steps: bossmcp_status, a priced plan, my explicit go-ahead in this conversation, then one approval per leg.`, filters), nil
+		},
+	},
+	{
+		prompt: &sdk.Prompt{
 			Name:        "explain_strategy",
 			Title:       "Explain an option strategy",
 			Description: "Explain one of BOSS's option strategies: when to use it, how it's built, its risk and reward.",

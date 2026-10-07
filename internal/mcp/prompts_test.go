@@ -12,7 +12,7 @@ func TestPrompts(t *testing.T) {
 	cs := connectClient(t, "en")
 	ctx := context.Background()
 	list, err := cs.ListPrompts(ctx, nil)
-	if err != nil || len(list.Prompts) != 3 {
+	if err != nil || len(list.Prompts) != 4 {
 		t.Fatalf("prompts = %v, %v", list, err)
 	}
 	get := func(name string, args map[string]string) (string, error) {
@@ -43,7 +43,13 @@ func TestPrompts(t *testing.T) {
 		t.Errorf("explain_strategy:\n%s", txt)
 	}
 
+	txt, err = get("find_opportunities", map[string]string{"direction": "neutral", "currency": "btc", "max_dte": "14"})
+	if err != nil || !strings.Contains(txt, "direction=neutral, currency=BTC, max_dte=14") || !strings.Contains(txt, "market_scan") ||
+		!strings.Contains(txt, "Do not place any order") {
+		t.Errorf("find_opportunities: %v\n%s", err, txt)
+	}
 	for name, args := range map[string]map[string]string{
+		"find_opportunities":   {"direction": "sideways"},
 		"explain_strategy":     {},
 		"review_account":       {"venue": "binance"},
 		"plan_strategy_orders": {"strategy": "x", "lang": "fr"},

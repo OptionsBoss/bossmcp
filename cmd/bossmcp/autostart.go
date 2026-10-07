@@ -6,8 +6,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/trumae/goboss/bossmcp/internal/secrets"
-	"github.com/trumae/goboss/bossmcp/internal/sys"
+	"github.com/OptionsBoss/bossmcp/internal/secrets"
+	"github.com/OptionsBoss/bossmcp/internal/sys"
 )
 
 // autostart keeps the login entry and prefs.json's Autostart in step.

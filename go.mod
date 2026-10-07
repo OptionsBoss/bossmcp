@@ -1,4 +1,4 @@
-module github.com/trumae/goboss/bossmcp
+module github.com/OptionsBoss/bossmcp
 
 go 1.27.1
 
@@ -8,11 +8,11 @@ require (
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/google/jsonschema-go v0.4.3
 	github.com/modelcontextprotocol/go-sdk v1.6.0
-	github.com/trumae/goboss v0.0.0
 	github.com/zalando/go-keyring v0.2.8
 )
 
 require (
+	github.com/OptionsBoss/boss-api v0.1.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/danieljoos/wincred v1.2.3 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
@@ -27,8 +27,3 @@ require (
 	golang.org/x/sys v0.48.0 // indirect
 	golang.org/x/text v0.42.0 // indirect
 )
-
-// bossmcp reuses the root module's packages (strategy data, i18n, pool,
-// the embedded web assets) straight from this same checkout, never a
-// published copy -- see CLAUDE.md's "bossmcp/ is a separate Go module".
-replace github.com/trumae/goboss => ../

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/trumae/goboss/bossmcp/internal/secrets"
+	"github.com/OptionsBoss/bossmcp/internal/secrets"
 )
 
 // fakeDeribit is a JSON-RPC server that records every call and answers

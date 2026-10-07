@@ -10,10 +10,10 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trumae/goboss/internal/api"
+	api "github.com/OptionsBoss/boss-api"
 
-	"github.com/trumae/goboss/bossmcp/internal/secrets"
-	"github.com/trumae/goboss/bossmcp/internal/site"
+	"github.com/OptionsBoss/bossmcp/internal/secrets"
+	"github.com/OptionsBoss/bossmcp/internal/site"
 )
 
 // Links into the published site. Text can only say so much; the site

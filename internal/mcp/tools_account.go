@@ -8,8 +8,8 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trumae/goboss/bossmcp/internal/secrets"
-	"github.com/trumae/goboss/bossmcp/internal/text"
+	"github.com/OptionsBoss/bossmcp/internal/secrets"
+	"github.com/OptionsBoss/bossmcp/internal/text"
 )
 
 // Account tools (PROMPT.md §5.2/§5.3, D1). The AI sees exactly one

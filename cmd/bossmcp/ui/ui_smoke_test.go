@@ -12,7 +12,7 @@ import (
 	"github.com/crgimenes/glaze"
 	"github.com/zalando/go-keyring"
 
-	"github.com/trumae/goboss/bossmcp/internal/secrets"
+	"github.com/OptionsBoss/bossmcp/internal/secrets"
 )
 
 // These drive the real windows -- WebKitGTK on this display, the JS

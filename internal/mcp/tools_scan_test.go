@@ -12,7 +12,7 @@ import (
 	"github.com/trumae/goboss/internal/pool"
 	"github.com/trumae/goboss/internal/web"
 
-	"github.com/trumae/goboss/bossmcp/internal/site"
+	"github.com/OptionsBoss/bossmcp/internal/site"
 )
 
 // scanSite runs the real BOSS site with a pool the scanner can rank:

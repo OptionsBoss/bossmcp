@@ -16,8 +16,8 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/zalando/go-keyring"
 
-	"github.com/trumae/goboss/bossmcp/internal/notify"
-	"github.com/trumae/goboss/bossmcp/internal/secrets"
+	"github.com/OptionsBoss/bossmcp/internal/notify"
+	"github.com/OptionsBoss/bossmcp/internal/secrets"
 )
 
 // fakeNotifier plays the human: answer is what the "click" is, or

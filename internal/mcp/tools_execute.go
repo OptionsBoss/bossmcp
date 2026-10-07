@@ -13,9 +13,9 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trumae/goboss/bossmcp/internal/secrets"
-	"github.com/trumae/goboss/bossmcp/internal/text"
-	"github.com/trumae/goboss/bossmcp/internal/venue"
+	"github.com/OptionsBoss/bossmcp/internal/secrets"
+	"github.com/OptionsBoss/bossmcp/internal/text"
+	"github.com/OptionsBoss/bossmcp/internal/venue"
 )
 
 // Venue tools (PROMPT.md §5.3). Every one acts through the venue's

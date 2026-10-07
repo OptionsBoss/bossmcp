@@ -10,9 +10,9 @@ import (
 	"github.com/trumae/goboss/internal/domain"
 	"github.com/trumae/goboss/internal/pool"
 
-	"github.com/trumae/goboss/bossmcp/internal/notify"
-	"github.com/trumae/goboss/bossmcp/internal/secrets"
-	"github.com/trumae/goboss/bossmcp/internal/venue"
+	"github.com/OptionsBoss/bossmcp/internal/notify"
+	"github.com/OptionsBoss/bossmcp/internal/secrets"
+	"github.com/OptionsBoss/bossmcp/internal/venue"
 )
 
 // fakeClient stands in for an authenticated venue and records every

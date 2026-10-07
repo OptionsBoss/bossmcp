@@ -8,9 +8,9 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trumae/goboss/internal/api"
+	api "github.com/OptionsBoss/boss-api"
 
-	"github.com/trumae/goboss/bossmcp/internal/secrets"
+	"github.com/OptionsBoss/bossmcp/internal/secrets"
 )
 
 // Prompts are ready-made requests a client offers the user as commands

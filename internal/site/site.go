@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/trumae/goboss/internal/api"
+	api "github.com/OptionsBoss/boss-api"
 )
 
 // DefaultURL is where the published site lives. It is BOSSMCP's default

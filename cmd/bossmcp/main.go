@@ -31,16 +31,16 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/trumae/goboss/internal/api"
+	api "github.com/OptionsBoss/boss-api"
 
-	"github.com/trumae/goboss/bossmcp/cmd/bossmcp/ui"
-	"github.com/trumae/goboss/bossmcp/internal/mcp"
-	"github.com/trumae/goboss/bossmcp/internal/notify"
-	"github.com/trumae/goboss/bossmcp/internal/secrets"
-	"github.com/trumae/goboss/bossmcp/internal/site"
-	"github.com/trumae/goboss/bossmcp/internal/sys"
-	"github.com/trumae/goboss/bossmcp/internal/text"
-	"github.com/trumae/goboss/bossmcp/internal/venue"
+	"github.com/OptionsBoss/bossmcp/cmd/bossmcp/ui"
+	"github.com/OptionsBoss/bossmcp/internal/mcp"
+	"github.com/OptionsBoss/bossmcp/internal/notify"
+	"github.com/OptionsBoss/bossmcp/internal/secrets"
+	"github.com/OptionsBoss/bossmcp/internal/site"
+	"github.com/OptionsBoss/bossmcp/internal/sys"
+	"github.com/OptionsBoss/bossmcp/internal/text"
+	"github.com/OptionsBoss/bossmcp/internal/venue"
 )
 
 // version is the release tag, set at build time by the release workflow

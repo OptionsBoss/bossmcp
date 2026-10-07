@@ -6,8 +6,8 @@ import (
 
 	"github.com/crgimenes/glaze"
 
-	"github.com/trumae/goboss/bossmcp/internal/mcp"
-	"github.com/trumae/goboss/bossmcp/internal/text"
+	"github.com/OptionsBoss/bossmcp/internal/mcp"
+	"github.com/OptionsBoss/bossmcp/internal/text"
 )
 
 // historyLimit keeps the window responsive on a long-lived audit.log;

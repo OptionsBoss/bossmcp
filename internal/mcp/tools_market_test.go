@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trumae/goboss/internal/api"
+	api "github.com/OptionsBoss/boss-api"
 	"github.com/trumae/goboss/internal/domain"
 	"github.com/trumae/goboss/internal/pool"
 )

@@ -9,9 +9,9 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trumae/goboss/internal/api"
+	api "github.com/OptionsBoss/boss-api"
 
-	"github.com/trumae/goboss/bossmcp/internal/site"
+	"github.com/OptionsBoss/bossmcp/internal/site"
 )
 
 // The consultative tools (PROMPT.md §5.1): read-only views of the site's

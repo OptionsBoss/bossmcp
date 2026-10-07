@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/trumae/goboss/bossmcp/internal/notify"
-	"github.com/trumae/goboss/bossmcp/internal/text"
+	"github.com/OptionsBoss/bossmcp/internal/notify"
+	"github.com/OptionsBoss/bossmcp/internal/text"
 )
 
 // DefaultConsentTimeout is PROMPT.md D8's 30s.

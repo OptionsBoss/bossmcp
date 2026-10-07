@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trumae/goboss/bossmcp/internal/secrets"
+	"github.com/OptionsBoss/bossmcp/internal/secrets"
 )
 
 // ErrUnsupported is returned for a venue whose trading adapter doesn't

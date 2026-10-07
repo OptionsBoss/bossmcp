@@ -7,8 +7,8 @@ import (
 
 	"github.com/crgimenes/glaze"
 
-	"github.com/trumae/goboss/bossmcp/internal/secrets"
-	"github.com/trumae/goboss/bossmcp/internal/text"
+	"github.com/OptionsBoss/bossmcp/internal/secrets"
+	"github.com/OptionsBoss/bossmcp/internal/text"
 )
 
 // accountView is what the wizard page gets back about an account: the

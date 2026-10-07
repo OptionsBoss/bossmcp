@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trumae/goboss/bossmcp/internal/secrets"
+	"github.com/OptionsBoss/bossmcp/internal/secrets"
 )
 
 // A flag given explicitly beats prefs.json, which beats the default.

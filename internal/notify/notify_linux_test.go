@@ -9,7 +9,7 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
-	"github.com/trumae/goboss/bossmcp/internal/testbus"
+	"github.com/OptionsBoss/bossmcp/internal/testbus"
 )
 
 const (

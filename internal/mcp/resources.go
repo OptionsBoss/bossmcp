@@ -9,7 +9,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trumae/goboss/bossmcp/internal/site"
+	"github.com/OptionsBoss/bossmcp/internal/site"
 )
 
 // Resources (PROMPT.md §5.4) are the same content as the consultative

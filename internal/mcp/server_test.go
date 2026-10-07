@@ -11,12 +11,12 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trumae/goboss/internal/api"
+	api "github.com/OptionsBoss/boss-api"
 	"github.com/trumae/goboss/internal/api/apiserver"
 	"github.com/trumae/goboss/internal/pool"
 	"github.com/trumae/goboss/internal/strategy"
 
-	"github.com/trumae/goboss/bossmcp/internal/site"
+	"github.com/OptionsBoss/bossmcp/internal/site"
 )
 
 // connectClient runs NewServer against a real SDK client over an

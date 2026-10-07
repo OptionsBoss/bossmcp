@@ -11,7 +11,7 @@ import (
 	"github.com/trumae/goboss/internal/learn"
 	"github.com/trumae/goboss/internal/strategy"
 
-	"github.com/trumae/goboss/bossmcp/internal/site"
+	"github.com/OptionsBoss/bossmcp/internal/site"
 )
 
 // Concrete resources arrive once the site answers, and connected clients

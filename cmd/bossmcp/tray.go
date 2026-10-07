@@ -2,25 +2,21 @@ package main
 
 import (
 	"bytes"
+	_ "embed"
 	"encoding/binary"
 	"fmt"
 	"image"
 	"image/png"
-
-	assets "github.com/trumae/goboss/web"
 )
 
-// trayIcons reuses BOSS's own favicon (scripts/gen-favicon.go: a white
-// "B" on black, 16/32/48px) instead of drawing a second brand mark. The
-// .ico is already embedded in the root module's assets package, so this
-// adds no file and no build step.
-func trayIcons() ([]image.Image, error) {
-	ico, err := assets.StaticFS.ReadFile("static/favicon.ico")
-	if err != nil {
-		return nil, err
-	}
-	return decodeICO(ico)
-}
+// icon.ico is BOSS's own favicon (a white "B" on black, 16/32/48px), the
+// same brand mark as trumae.tech's tab icon, kept here so the tray needs
+// nothing from the site at build time.
+//
+//go:embed icon.ico
+var iconICO []byte
+
+func trayIcons() ([]image.Image, error) { return decodeICO(iconICO) }
 
 // decodeICO handles only what gen-favicon.go writes: an ICONDIR whose
 // entries are all embedded PNGs. A legacy BMP-in-ICO entry is an error

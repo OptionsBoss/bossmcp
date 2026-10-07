@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trumae/goboss/internal/api"
+	api "github.com/OptionsBoss/boss-api"
 
-	"github.com/trumae/goboss/bossmcp/internal/secrets"
+	"github.com/OptionsBoss/bossmcp/internal/secrets"
 )
 
 const inst = "BTC-27JUN25-100000-C"

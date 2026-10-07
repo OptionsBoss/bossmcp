@@ -3,12 +3,12 @@ package venue
 import (
 	"context"
 	"errors"
+	"math"
 	"time"
 
-	"github.com/trumae/goboss/internal/api"
-	"github.com/trumae/goboss/internal/domain"
+	api "github.com/OptionsBoss/boss-api"
 
-	"github.com/trumae/goboss/bossmcp/internal/secrets"
+	"github.com/OptionsBoss/bossmcp/internal/secrets"
 )
 
 // QuoteSource is where a preview gets the live book: the BOSS site's
@@ -121,7 +121,9 @@ func BuildPreview(ctx context.Context, src QuoteSource, venueName string, networ
 	if r.Side == Sell {
 		m.VsMidUSD = -m.VsMidUSD
 	}
-	m.FeeUSD = domain.TradingFee(venueName, q.Underlying, fillUSD) * r.Amount
+	// The venue's schedule as the site quotes it: min(rate x underlying,
+	// cap x premium) per contract.
+	m.FeeUSD = math.Min(q.FeeRate*q.Underlying, q.FeeCap*fillUSD) * r.Amount
 	if r.Side == Buy {
 		m.TotalUSD = m.PremiumUSD + m.FeeUSD
 	} else {

@@ -16,7 +16,7 @@ import (
 
 	"github.com/crgimenes/glaze"
 
-	"github.com/trumae/goboss/bossmcp/internal/text"
+	"github.com/OptionsBoss/bossmcp/internal/text"
 )
 
 //go:embed *.html

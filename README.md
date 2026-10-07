@@ -1,7 +1,7 @@
 # BOSSMCP
 
 BOSSMCP is a small desktop daemon that sits between an AI assistant
-(Claude Desktop, Claude Code or any MCP client) and your crypto-options
+(Claude Desktop, Claude Code, opencode or any MCP client) and your crypto-options
 venue accounts. It gives the AI two things:
 
 - **Knowledge:** BOSS's options strategies, knowledge-base articles and
@@ -80,6 +80,29 @@ claude mcp add bossmcp -- ~/.local/bin/bossmcp bridge
 }
 ```
 
+**opencode** (`~/.config/opencode/opencode.json` for every project, or an
+`opencode.json` in a project's root for just that one):
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "bossmcp": {
+      "type": "local",
+      "command": ["/home/you/.local/bin/bossmcp", "bridge"],
+      "enabled": true
+    }
+  }
+}
+```
+
+`command` runs without a shell, so `~` isn't expanded. Give the absolute
+path, or just `"bossmcp"` if it's on your `PATH`. If the file already has
+an `"mcp"` block, add the `"bossmcp"` entry inside it. Restart opencode,
+then `opencode mcp list` should show `bossmcp` as connected. Orders and
+other changes still wait for your click on the desktop notification:
+opencode's own tool approvals don't replace BOSSMCP's consent.
+
 The daemon must be running, from the tray or autostart. If it isn't,
 `bridge` exits with a clear error and the client shows the server as
 failed.
@@ -115,6 +138,125 @@ Content is also available as `trumae://strategies/{slug}`,
 Order sizes and prices are in **the venue's own units**. On Deribit, an
 option's amount is in the coin (`0.1` = 0.1 BTC) and its price is in coin
 per coin (`0.0125`), not USD.
+
+## Examples
+
+You ask in plain language. The AI picks the tools. Each example below
+shows what it calls and what you see.
+
+### 1. Learn a strategy
+
+> *"What's a short iron condor, when would I use it, and how is it
+> built?"*
+
+The AI calls `trumae_search` with `condor`, then
+`trumae_get_strategy {"slug": "short-iron-condor"}`. It answers from
+BOSS's own text: the description, context, risk profile, pros and cons,
+the effect of time and volatility, and the four legs (`Long 1× Put ATM-2`,
+`Short 1× Put ATM-1`, `Short 1× Call ATM+1`, `Long 1× Call ATM+2`). It
+can follow the look-alike strategies through `trumae://strategies/...`
+links.
+
+### 2. A concept, in another language
+
+> *"O que é vega? Explique em português."*
+
+`trumae_get_concept {"key": "vega", "lang": "pt"}` returns the whole
+knowledge-base article as markdown, in Portuguese. Start BOSSMCP with
+`-lang pt` (or set `"lang": "pt"` in `prefs.json`) to make Portuguese the
+default for every answer, and for BOSSMCP's own menus and prompts.
+
+### 3. Check your account
+
+> *"How does my Deribit account look? Balances, open positions and
+> orders."*
+
+The AI calls `account_list_accounts`, then `venue_get_balances`,
+`venue_get_positions` and `venue_list_orders` with `{"venue": "deribit"}`.
+Reads need no approval, and every one is in **History…**. You get
+something like:
+
+```
+{"account": {"venue": "deribit", "account_name": "testnet", "network": "testnet"},
+ "balances": [{"currency": "BTC", "equity": 99.9998, "available_funds": 99.9998, ...},
+              {"currency": "USDC", "equity": 100532.60, ...}]}
+```
+
+Currencies with nothing in them are left out.
+
+### 4. Place an order and approve it
+
+> *"Buy 0.1 BTC-9OCT26-85500-C at 0.002 BTC, post-only."*
+
+The AI calls:
+
+```
+venue_place_order {"venue": "deribit", "instrument": "BTC-9OCT26-85500-C",
+                   "side": "buy", "amount": 0.1, "price": 0.002, "post_only": true}
+```
+
+Nothing is sent yet. A notification appears on your desktop:
+
+```
+BOSSMCP: BUY on Deribit (testnet)
+BUY 0.1 BTC-9OCT26-85500-C at 0.002 BTC
+Account: testnet
+No price comparison: testnet order (BOSS's market data is mainnet's).
+                                  [ Approve ]  [ Reject ]  [ Details ]
+```
+
+**Details** opens the full preview. For a mainnet order, the preview
+includes BOSS's live book, whether the limit crosses it, the premium,
+the estimated fee and the total in USD.
+
+- Click **Approve** and the order goes to Deribit. The AI gets the venue's
+  answer back: `order_id`, `state: "open"`, and `label: "bossmcp-…"`, the
+  same id as the History entry.
+- Click **Reject**, dismiss the notification, or let it time out, and the
+  AI gets `consent_denied` or `consent_timeout`. Nothing was sent.
+
+### 5. Change or cancel it
+
+> *"Move that order to 0.0025."* / *"Cancel it."*
+
+`venue_amend_order {"venue": "deribit", "order_id": "…", "price": 0.0025}`
+and `venue_cancel_order {"venue": "deribit", "order_id": "…"}`. Each one
+asks you again, with its own notification: "change order on Deribit"
+shows the order now and what it becomes, and "cancel order on Deribit"
+shows the order being cancelled. One approval covers exactly one action.
+
+### 6. From a strategy to orders
+
+> *"Set up a small bull call spread on BTC for this Friday on Deribit
+> testnet. Show me the legs and prices first."*
+
+The AI reads the strategy (`trumae_get_strategy {"slug":
+"bull-call-spread"}`): buy a call, sell a higher-strike call, same expiry.
+It proposes the instruments, sizes and limit prices for you to agree to.
+Then it calls `venue_place_order` once per leg, and you get **one
+notification per leg**, one after the other, never an "approve all". If
+you reject the second leg, the first stays as it is, and the AI is told
+so.
+
+### 7. Pausing
+
+Click **Pause AI** in the tray. For the next hour, or until you click it
+again, every request answers:
+
+```
+{"code": "paused", "message": "the user has paused BOSSMCP's AI access until 2026-10-06T22:02:23-03:00; nothing was done. ..."}
+```
+
+That covers reads too. A well-behaved assistant stops and tells you.
+
+### 8. Switch which account the AI uses
+
+> *"Use my 'hedge' Deribit account from now on."*
+
+`account_set_default {"venue": "deribit", "account_name": "hedge"}` asks
+you first. The notification says whether that account is **testnet** or
+**MAINNET — real money**. After you approve, every `venue_*` tool acts
+through `hedge`.
 
 ## Safety model
 

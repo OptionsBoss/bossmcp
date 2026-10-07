@@ -15,14 +15,15 @@ Run before every commit (CI runs the same, `.github/workflows/go.yml`):
 ```sh
 CGO_ENABLED=0 go build ./... && CGO_ENABLED=0 go vet ./... && test -z "$(gofmt -l .)"
 CGO_ENABLED=0 go test ./... && go test -race ./...
-for t in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do GOOS=${t%/*} GOARCH=${t#*/} CGO_ENABLED=0 go build -o /dev/null ./cmd/bossmcp; done
+for t in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64 windows/amd64; do GOOS=${t%/*} GOARCH=${t#*/} CGO_ENABLED=0 go build -o /dev/null ./cmd/bossmcp; done
 ```
 
 ## Invariants
 
 - **Pure Go, always `CGO_ENABLED=0`.** No `import "C"`, no dependency
   that needs one. WebKit is loaded at run time (crgimenes/glaze), D-Bus is
-  godbus, the keychain is zalando/go-keyring. Every target in the loop
+  godbus, the macOS menu bar is crgimenes/native/tray (AppKit via purego),
+  the keychain is zalando/go-keyring. Every target in the loop
   above must keep compiling.
 - **The site is reached only through its public `/api/v1`.** The contract
   (paths, JSON types, conventions) is
@@ -53,8 +54,14 @@ for t in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do GOOS=${t%/*} GOA
   disclaimer** (`withDisclaimer`, and the rule in the server
   instructions). Don't remove it from a tool or a prompt.
 - **The socket is the user's only.** The daemon checks the peer's UID
-  (`SO_PEERCRED`, `internal/mcp/peercred_*.go`) and the socket lives in
-  `$XDG_RUNTIME_DIR/bossmcp`, mode 0700.
+  (`SO_PEERCRED` on Linux, `LOCAL_PEERCRED` on macOS,
+  `internal/mcp/peercred_*.go`) and the socket lives in
+  `$XDG_RUNTIME_DIR/bossmcp` (macOS: the config dir), mode 0700.
+- **macOS: AppKit owns the main thread.** There the tray's run loop runs
+  on the main goroutine and `ui.Loop` on another, started from the
+  tray's `OnReady`; the tray stops only after the windows loop returned
+  (`runUI` in `cmd/bossmcp/main.go`). Consent uses the BOSSMCP window
+  (`notify.New` is `ErrUnsupported` there).
 - **UI text lives in `internal/text`**: every key in en, es and pt, with
   the same %-verbs (its test enforces both).
 - **Tool schemas tell the agent the rules.** Enums and bounds go in the

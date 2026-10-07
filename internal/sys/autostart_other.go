@@ -1,9 +1,8 @@
-//go:build !linux
+//go:build !linux && !darwin
 
 package sys
 
-// macOS (LaunchAgent) and Windows (Run registry key) come with their
-// platforms (PROMPT.md §8).
+// Windows (Run registry key) comes with its platform (PROMPT.md §8).
 
 func SetAutostart(enabled bool, exe string) error { return ErrUnsupported }
 

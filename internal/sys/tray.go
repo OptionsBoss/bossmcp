@@ -1,8 +1,7 @@
-// Package sys holds BOSSMCP's OS-integration pieces that have no
-// equivalent in the root goboss module: the system tray today, login
-// auto-start later (PROMPT.md D9). Each platform gets its own build-tagged
-// backend; v0.1 ships Linux only (PROMPT.md §0), so every other GOOS
-// returns ErrUnsupported rather than half-working.
+// Package sys holds BOSSMCP's OS-integration pieces: the system tray and
+// login auto-start (PROMPT.md D9). Each platform gets its own build-tagged
+// backend -- Linux and macOS so far -- and every other GOOS returns
+// ErrUnsupported rather than half-working.
 package sys
 
 import (
@@ -24,8 +23,8 @@ type MenuItem struct {
 	// Checked, when set, makes the item a checkbox showing its result.
 	Checked func() bool
 	// OnClick runs on its own goroutine, never on the D-Bus dispatch
-	// goroutine, so it may block or cancel the context RunTray is
-	// waiting on without deadlocking the bus connection.
+	// goroutine or AppKit's main thread, so it may block (open a window
+	// and wait for it) or cancel the context RunTray is waiting on.
 	OnClick func()
 }
 
@@ -39,4 +38,7 @@ type TrayConfig struct {
 	// Refresh tells the tray a label or checkbox changed, so the host
 	// redraws the menu.
 	Refresh <-chan struct{}
+	// OnReady, when set, is called once the tray is up. Where
+	// TrayNeedsMainThread, windows may only be opened after it.
+	OnReady func()
 }

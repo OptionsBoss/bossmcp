@@ -33,7 +33,7 @@ func SetAutostart(enabled bool, exe string) error {
 		}
 		return nil
 	}
-	if strings.HasPrefix(exe, os.TempDir()+string(os.PathSeparator)) {
+	if isTemporary(exe) {
 		return ErrTemporaryBinary
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

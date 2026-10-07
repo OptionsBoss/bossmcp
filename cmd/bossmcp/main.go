@@ -47,10 +47,11 @@ import (
 // (-ldflags "-X main.version=..."); a local build reports the dev value.
 var version = "0.1.0-dev"
 
-// The main goroutine runs the UI loop (ui.UI.Loop), and the windowing
-// toolkit only works from the OS thread it was initialized on -- on macOS
-// that must be the process's first thread. Locking here, before main runs,
-// keeps the main goroutine on it.
+// The main goroutine runs the UI -- the windows loop (ui.UI.Loop) on
+// Linux, the tray's AppKit run loop on macOS -- and the toolkits only work
+// from the OS thread they were initialized on; on macOS that must be the
+// process's first thread. Locking here, before main runs, keeps the main
+// goroutine on it.
 func init() { runtime.LockOSThread() }
 
 func main() {
@@ -62,7 +63,7 @@ func main() {
 
 	fs := flag.NewFlagSet("bossmcp "+cmd, flag.ExitOnError)
 	logLevel := fs.String("log-level", "info", "log level: debug, info, warn or error")
-	socket := fs.String("socket", "", "daemon socket path (default $XDG_RUNTIME_DIR/bossmcp/mcp.sock)")
+	socket := fs.String("socket", "", "daemon socket path (default $XDG_RUNTIME_DIR/bossmcp/mcp.sock, or mcp.sock in the config dir)")
 	var o daemonOpts
 	if cmd == "daemon" {
 		fs.StringVar(&o.lang, "lang", "en", "UI language and default content language: en, es or pt (overrides prefs.json)")
@@ -223,48 +224,36 @@ func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, o da
 			}
 		}
 	}
-	trayDone := make(chan struct{})
-	go func() {
-		defer close(trayDone)
-		err := sys.RunTray(ctx, sys.TrayConfig{
-			ID:    "bossmcp",
-			Title: "BOSSMCP",
-			Icons: icons,
-			Menu: []sys.MenuItem{
-				{Label: text.T(lang, "tray.accounts"), OnClick: open("accounts", func() error { return windows.OpenAccounts(ctx, accounts) })},
-				{Label: text.T(lang, "tray.history"), OnClick: open("history", func() error { return windows.OpenHistory(ctx, auditPath) })},
-				{
-					LabelFunc: func() string {
-						if until, paused := pause.Until(); paused {
-							return text.F(lang, "tray.pausedUntil", until.Format("15:04"))
-						}
-						return text.T(lang, "tray.pause")
-					},
-					Checked: func() bool { _, paused := pause.Until(); return paused },
-					OnClick: func() {
-						if _, paused := pause.Until(); paused {
-							pause.Resume()
-							slog.Info("AI access resumed")
-						} else {
-							pause.For(pauseFor)
-							slog.Info("AI access paused", "for", pauseFor)
-						}
-					},
+	trayCfg := sys.TrayConfig{
+		ID:    "bossmcp",
+		Title: "BOSSMCP",
+		Icons: icons,
+		Menu: []sys.MenuItem{
+			{Label: text.T(lang, "tray.accounts"), OnClick: open("accounts", func() error { return windows.OpenAccounts(ctx, accounts) })},
+			{Label: text.T(lang, "tray.history"), OnClick: open("history", func() error { return windows.OpenHistory(ctx, auditPath) })},
+			{
+				LabelFunc: func() string {
+					if until, paused := pause.Until(); paused {
+						return text.F(lang, "tray.pausedUntil", until.Format("15:04"))
+					}
+					return text.T(lang, "tray.pause")
 				},
-				{Label: text.T(lang, "tray.autostart"), Checked: auto.enabled, OnClick: auto.toggle},
-				{Label: text.T(lang, "tray.quit"), OnClick: quit},
+				Checked: func() bool { _, paused := pause.Until(); return paused },
+				OnClick: func() {
+					if _, paused := pause.Until(); paused {
+						pause.Resume()
+						slog.Info("AI access resumed")
+					} else {
+						pause.For(pauseFor)
+						slog.Info("AI access paused", "for", pauseFor)
+					}
+				},
 			},
-			Refresh: refresh,
-		})
-		// The MCP server is the daemon's actual job and doesn't need a
-		// tray (no tray backend on this OS, no session bus in a headless
-		// session, ...), so keep serving until signalled.
-		if errors.Is(err, sys.ErrUnsupported) {
-			slog.Warn("no system tray on this platform; running without one")
-		} else if err != nil {
-			slog.Warn("system tray unavailable; running without one", "err", err)
-		}
-	}()
+			{Label: text.T(lang, "tray.autostart"), Checked: auto.enabled, OnClick: auto.toggle},
+			{Label: text.T(lang, "tray.quit"), OnClick: quit},
+		},
+		Refresh: refresh,
+	}
 
 	if firstRun {
 		// Onboarding (PROMPT.md phase 5): the very first run opens the
@@ -276,7 +265,57 @@ func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, o da
 		}
 		go open("accounts", func() error { return windows.OpenAccounts(ctx, accounts) })()
 	}
-	windows.Loop(ctx)
-	<-trayDone
+	runUI(ctx, trayCfg, windows)
 	return <-served
+}
+
+// runUI runs the tray and the windows until ctx is done. Where the tray
+// owns the main thread (macOS), the windows loop runs on a goroutine once
+// the tray is up, and the tray outlives it: the windows still open at
+// shutdown are torn down through the tray's run loop. Elsewhere the
+// windows loop keeps the main thread and the tray runs beside it.
+func runUI(ctx context.Context, cfg sys.TrayConfig, windows *ui.UI) {
+	if !sys.TrayNeedsMainThread {
+		trayDone := make(chan struct{})
+		go func() {
+			defer close(trayDone)
+			trayFailed(sys.RunTray(ctx, cfg))
+		}()
+		windows.Loop(ctx)
+		<-trayDone
+		return
+	}
+
+	trayCtx, stopTray := context.WithCancel(context.Background())
+	defer stopTray()
+	ready := make(chan struct{})
+	cfg.OnReady = func() { close(ready) }
+	uiDone := make(chan struct{})
+	go func() {
+		defer close(uiDone)
+		select {
+		case <-ready:
+			windows.Loop(ctx)
+		case <-ctx.Done():
+		}
+		stopTray()
+	}()
+	if err := sys.RunTray(trayCtx, cfg); err != nil {
+		// The tray never came up, so the goroutine above never started
+		// the windows loop: the windows take the main thread instead.
+		trayFailed(err)
+		windows.Loop(ctx)
+	}
+	<-uiDone
+}
+
+// trayFailed logs why there is no tray. The MCP server is the daemon's
+// actual job and doesn't need one (no tray backend on this OS, no session
+// bus in a headless session, ...), so it keeps serving until signalled.
+func trayFailed(err error) {
+	if errors.Is(err, sys.ErrUnsupported) {
+		slog.Warn("no system tray on this platform; running without one")
+	} else if err != nil {
+		slog.Warn("system tray unavailable; running without one", "err", err)
+	}
 }

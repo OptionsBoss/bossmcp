@@ -3,12 +3,12 @@ package mcp
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trumae/goboss/bossmcp/internal/secrets"
+	"github.com/trumae/goboss/bossmcp/internal/text"
 )
 
 // Account tools (PROMPT.md §5.2/§5.3, D1). The AI sees exactly one
@@ -38,8 +38,8 @@ type setDefaultOut struct {
 
 var venueNames = map[string]string{"deribit": "Deribit", "okx": "OKX", "bybit": "Bybit"}
 
-func addAccountTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, a *Audit) {
-	addTool(s, a, &sdk.Tool{
+func addAccountTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, env *toolEnv) {
+	addTool(s, env, &sdk.Tool{
 		Name:        "account_list_accounts",
 		Description: "List the account BOSSMCP will use on each venue (the user's default per venue), with whether it is testnet or mainnet. Never returns credentials.",
 		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
@@ -51,7 +51,7 @@ func addAccountTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, a
 		return nil, out, nil
 	})
 
-	addTool(s, a, &sdk.Tool{
+	addTool(s, env, &sdk.Tool{
 		Name:        "account_set_default",
 		Description: "Ask the user to make another of their configured accounts the default on a venue. The user approves or rejects it in a desktop notification; nothing changes without approval.",
 		Annotations: &sdk.ToolAnnotations{IdempotentHint: true, DestructiveHint: ptr(false)},
@@ -75,7 +75,7 @@ func addAccountTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, a
 			return nil, out, nil
 		}
 
-		d, id := consent.Ask(ctx, Prompt{Title: "BOSSMCP: trocar conta padrão", Body: setDefaultBody(acc)})
+		d, id := consent.Ask(ctx, Prompt{Title: text.T(consent.Lang, "setDefault.title"), Body: setDefaultBody(consent.Lang, acc)})
 		recordConsent(ctx, d, id)
 		if d != DecisionApproved {
 			return nil, setDefaultOut{}, decisionError(d)
@@ -92,13 +92,8 @@ func addAccountTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, a
 	})
 }
 
-func setDefaultBody(acc secrets.Account) string {
-	network := "testnet"
-	if acc.Network == secrets.Mainnet {
-		network = "MAINNET — dinheiro real"
-	}
-	return fmt.Sprintf("A IA pediu para usar a conta “%s” (%s) como padrão na %s. "+
-		"A conta padrão é a única que a IA vê e usa para operar.", acc.Name, network, venueNames[acc.Venue])
+func setDefaultBody(lang string, acc secrets.Account) string {
+	return text.F(lang, "setDefault.body", acc.Name, networkLabel(lang, acc.Network), venueNames[acc.Venue])
 }
 
 func ptr[T any](v T) *T { return &v }

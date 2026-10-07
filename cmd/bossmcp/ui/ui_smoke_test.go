@@ -34,7 +34,7 @@ func smokeUI(t *testing.T) *UI {
 		t.Skip("set BOSSMCP_UI_SMOKE=1 to open real windows")
 	}
 	smokeOnce.Do(func() {
-		smoke = New()
+		smoke = New("pt")
 		go smoke.Loop(context.Background()) // glaze pins this goroutine to its OS thread
 	})
 	return smoke
@@ -89,7 +89,7 @@ func TestSmokeAccountsWizard(t *testing.T) {
 			if err := w.Bind("bossReport", func(s string) error { report <- s; return nil }); err != nil {
 				return err
 			}
-			return accountsBuild(store)(w)
+			return u.accountsBuild(store)(w)
 		})
 	}()
 
@@ -180,5 +180,43 @@ func TestSmokeConsentWindow(t *testing.T) {
 	defer cancel()
 	if ask(ctx, "") {
 		t.Fatal("timed-out consent approved")
+	}
+}
+
+func TestSmokeHistoryWindow(t *testing.T) {
+	u := smokeUI(t)
+	path := filepath.Join(t.TempDir(), "audit.log")
+	os.WriteFile(path, []byte(`{"ts":"2026-10-01T10:00:00Z","action":"venue_place_order","params":{"venue":"deribit","instrument":"X<b>"},"decision":"approved","consent_id":"a","latency_ms":2}
+{"ts":"2026-10-02T10:00:00Z","action":"venue_place_order","params":{"venue":"deribit"},"decision":"timeout","reason":"consent_timeout","latency_ms":3}
+`), 0o600)
+	report := make(chan string, 1)
+	done := make(chan error, 1)
+	go func() {
+		done <- u.show(context.Background(), "history", "smoke", 980, 640, func(w glaze.WebView) error {
+			if err := w.Bind("bossReport", func(s string) error { report <- s; return nil }); err != nil {
+				return err
+			}
+			return u.historyBuild(path)(w)
+		})
+	}()
+	stop := make(chan struct{})
+	defer close(stop)
+	go evalUntil(u, once("document.querySelectorAll('#rows tr').length > 0",
+		`bossReport(document.querySelectorAll('#rows tr').length + '|' + document.getElementById('rows').innerText + '|' + document.querySelectorAll('#rows b').length)`), stop)
+	var got string
+	select {
+	case got = <-report:
+	case <-time.After(10 * time.Second):
+		t.Fatal("history page never rendered rows")
+	}
+	closeWindow(u)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	// Two rows, newest first, decisions in Portuguese, and the instrument
+	// with markup in it shown as text, never rendered.
+	if !strings.HasPrefix(got, "2|") || !strings.Contains(got, "sem resposta") || !strings.Contains(got, "aprovado") ||
+		strings.Index(got, "sem resposta") > strings.Index(got, "aprovado") || !strings.HasSuffix(got, "|0") {
+		t.Fatalf("history page: %q", got)
 	}
 }

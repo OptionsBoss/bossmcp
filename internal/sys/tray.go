@@ -18,6 +18,11 @@ var ErrUnsupported = errors.New("sys: system tray not supported on this platform
 // MenuItem is one entry of the tray's context menu.
 type MenuItem struct {
 	Label string
+	// LabelFunc, when set, replaces Label and is asked again every time
+	// the host redraws the menu (see TrayConfig.Refresh).
+	LabelFunc func() string
+	// Checked, when set, makes the item a checkbox showing its result.
+	Checked func() bool
 	// OnClick runs on its own goroutine, never on the D-Bus dispatch
 	// goroutine, so it may block or cancel the context RunTray is
 	// waiting on without deadlocking the bus connection.
@@ -31,4 +36,7 @@ type TrayConfig struct {
 	Title string
 	Icons []image.Image
 	Menu  []MenuItem
+	// Refresh tells the tray a label or checkbox changed, so the host
+	// redraws the menu.
+	Refresh <-chan struct{}
 }

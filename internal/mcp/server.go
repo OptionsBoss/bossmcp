@@ -11,6 +11,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"os"
 	"sync"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -54,18 +55,21 @@ type Config struct {
 	Trading *Trading
 	// Audit, when set, records every tool call.
 	Audit *Audit
+	// Pause, when set, is the tray's "Pausar IA" switch.
+	Pause *Pause
 }
 
 // NewServer builds the MCP server.
 func NewServer(cfg Config) *sdk.Server {
 	s := sdk.NewServer(&sdk.Implementation{Name: "bossmcp", Title: "BOSSMCP", Version: cfg.Version},
 		&sdk.ServerOptions{Instructions: instructions})
-	addConsultTools(s, cfg.Site, cfg.Lang, cfg.Audit)
-	addResources(s, cfg.Site, cfg.Lang)
+	env := &toolEnv{audit: cfg.Audit, pause: cfg.Pause}
+	addConsultTools(s, cfg.Site, cfg.Lang, env)
+	addResources(s, cfg.Site, cfg.Lang, cfg.Pause)
 	if cfg.Accounts != nil {
-		addAccountTools(s, cfg.Accounts, cfg.Consent, cfg.Audit)
+		addAccountTools(s, cfg.Accounts, cfg.Consent, env)
 		if cfg.Trading != nil {
-			addVenueTools(s, cfg.Accounts, cfg.Consent, cfg.Trading, cfg.Audit)
+			addVenueTools(s, cfg.Accounts, cfg.Consent, cfg.Trading, env)
 		}
 	}
 	return s
@@ -102,6 +106,11 @@ func Serve(ctx context.Context, s *sdk.Server, ln net.Listener) error {
 				return nil
 			}
 			return err
+		}
+		if uid, ok := peerUID(conn); ok && uid != uint32(os.Getuid()) {
+			slog.Warn("refused an MCP connection from another user", "uid", uid)
+			conn.Close()
+			continue
 		}
 		ss, err := s.Connect(ctx, &sdk.IOTransport{Reader: conn, Writer: conn}, nil)
 		if err != nil {

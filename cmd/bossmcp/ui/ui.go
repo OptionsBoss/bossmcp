@@ -7,18 +7,29 @@
 package ui
 
 import (
+	"bytes"
 	"context"
+	"embed"
+	"encoding/json"
+	"html/template"
 	"sync"
 
 	"github.com/crgimenes/glaze"
+
+	"github.com/trumae/goboss/bossmcp/internal/text"
 )
+
+//go:embed *.html
+var pagesFS embed.FS
 
 // UI runs one window at a time on the UI thread. One at a time keeps the
 // loop simple and is what the app needs: the wizard is opened from the
 // tray, and a consent prompt that has to wait for the wizard to close
 // just times out into a "no", which is the safe direction.
 type UI struct {
-	reqs chan *request
+	lang  string
+	pages *template.Template
+	reqs  chan *request
 
 	mu      sync.Mutex
 	curKind string
@@ -34,7 +45,33 @@ type request struct {
 	done  chan error
 }
 
-func New() *UI { return &UI{reqs: make(chan *request)} }
+// New makes the UI in lang, BOSSMCP's UI language.
+func New(lang string) *UI {
+	return &UI{
+		lang: lang,
+		pages: template.Must(template.New("").Funcs(template.FuncMap{
+			"t": func(key string) string { return text.T(lang, key) },
+		}).ParseFS(pagesFS, "*.html")),
+		reqs: make(chan *request),
+	}
+}
+
+// page renders one of the embedded pages. html/template escapes every
+// value -- including the account names and prompt text an AI chose --
+// and the whole catalog rides along as a data attribute for the pages'
+// scripts.
+func (u *UI) page(name string, data map[string]any) (string, error) {
+	cat, err := json.Marshal(text.Map(u.lang))
+	if err != nil {
+		return "", err
+	}
+	data["Lang"], data["I18N"] = u.lang, string(cat)
+	var buf bytes.Buffer
+	if err := u.pages.ExecuteTemplate(&buf, name, data); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
+}
 
 // Loop runs windows until ctx is done. It must be called from the main
 // goroutine, locked to the main OS thread (cmd/bossmcp's init does that):

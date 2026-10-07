@@ -13,6 +13,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trumae/goboss/bossmcp/internal/secrets"
+	"github.com/trumae/goboss/bossmcp/internal/text"
 	"github.com/trumae/goboss/bossmcp/internal/venue"
 )
 
@@ -149,11 +150,11 @@ func venueErr(err error) error {
 
 func validNumber(f float64) bool { return f > 0 && !math.IsInf(f, 0) && !math.IsNaN(f) }
 
-func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *Trading, a *Audit) {
+func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *Trading, env *toolEnv) {
 	ro := &sdk.ToolAnnotations{ReadOnlyHint: true}
 	mut := &sdk.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(true)}
 
-	addTool(s, a, &sdk.Tool{Name: "venue_get_positions", Annotations: ro,
+	addTool(s, env, &sdk.Tool{Name: "venue_get_positions", Annotations: ro,
 		Description: "Open option positions on the venue's default account."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in venueIn) (*sdk.CallToolResult, positionsOut, error) {
 			ss, err := t.open(accounts, in.Venue, false)
@@ -167,7 +168,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			return nil, positionsOut{Account: ss.account(), Positions: nonNil(ps)}, nil
 		})
 
-	addTool(s, a, &sdk.Tool{Name: "venue_get_balances", Annotations: ro,
+	addTool(s, env, &sdk.Tool{Name: "venue_get_balances", Annotations: ro,
 		Description: "Per-currency equity, balance, available funds and margin on the venue's default account."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in venueIn) (*sdk.CallToolResult, balancesOut, error) {
 			ss, err := t.open(accounts, in.Venue, false)
@@ -189,7 +190,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			return nil, balancesOut{Account: ss.account(), Balances: held}, nil
 		})
 
-	addTool(s, a, &sdk.Tool{Name: "venue_list_orders", Annotations: ro,
+	addTool(s, env, &sdk.Tool{Name: "venue_list_orders", Annotations: ro,
 		Description: "Open option orders on the venue's default account."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in listOrdersIn) (*sdk.CallToolResult, ordersOut, error) {
 			if in.Status != "" && in.Status != "open" {
@@ -206,7 +207,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			return nil, ordersOut{Account: ss.account(), Orders: nonNil(os)}, nil
 		})
 
-	addTool(s, a, &sdk.Tool{Name: "venue_place_order", Annotations: mut,
+	addTool(s, env, &sdk.Tool{Name: "venue_place_order", Annotations: mut,
 		Description: "Place a limit order on the venue's default account. The user sees a preview and approves or rejects it in a desktop notification first; nothing is sent without approval. Prices and sizes are in the venue's units (Deribit options: coin, not USD)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in placeIn) (*sdk.CallToolResult, orderOut, error) {
 			if in.OrderType != "" && in.OrderType != "limit" {
@@ -234,7 +235,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			}
 			pv := venue.BuildPreview(ctx, t.Quotes, ss.acc.Venue, ss.acc.Network, req, ss.client.PriceUnit(in.Instrument), time.Now())
 
-			d, id := consent.Ask(ctx, orderPrompt(ss.acc, pv, req))
+			d, id := consent.Ask(ctx, orderPrompt(consent.Lang, ss.acc, pv, req))
 			recordConsent(ctx, d, id)
 			if d != DecisionApproved {
 				return nil, orderOut{}, decisionError(d)
@@ -249,7 +250,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			return nil, orderOut{Account: ss.account(), Order: o, Preview: &pv}, nil
 		})
 
-	addTool(s, a, &sdk.Tool{Name: "venue_cancel_order", Annotations: mut,
+	addTool(s, env, &sdk.Tool{Name: "venue_cancel_order", Annotations: mut,
 		Description: "Cancel an open order on the venue's default account, after the user approves it in a desktop notification."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in orderIDIn) (*sdk.CallToolResult, orderOut, error) {
 			if in.OrderID == "" {
@@ -263,10 +264,10 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			if err != nil {
 				return nil, orderOut{}, venueErr(err)
 			}
-			unit := ss.client.PriceUnit(cur.Instrument)
+			unit, lang := ss.client.PriceUnit(cur.Instrument), consent.Lang
 			d, id := consent.Ask(ctx, Prompt{
-				Title: "BOSSMCP: cancelar ordem na " + venueNames[ss.acc.Venue] + " (" + networkLabel(ss.acc.Network) + ")",
-				Body:  "Cancelar a ordem " + cur.ID + ": " + describeOrder(cur, unit) + ".\nConta: " + ss.acc.Name,
+				Title: text.F(lang, "cancel.title", venueNames[ss.acc.Venue], networkLabel(lang, ss.acc.Network)),
+				Body:  text.F(lang, "cancel.body", cur.ID, describeOrder(lang, cur, unit), ss.acc.Name),
 			})
 			recordConsent(ctx, d, id)
 			if d != DecisionApproved {
@@ -279,7 +280,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			return nil, orderOut{Account: ss.account(), Order: o}, nil
 		})
 
-	addTool(s, a, &sdk.Tool{Name: "venue_amend_order", Annotations: mut,
+	addTool(s, env, &sdk.Tool{Name: "venue_amend_order", Annotations: mut,
 		Description: "Change an open order's size and/or limit price on the venue's default account, after the user approves a preview in a desktop notification."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in amendIn) (*sdk.CallToolResult, orderOut, error) {
 			if in.OrderID == "" {
@@ -303,13 +304,13 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			if in.Price != 0 {
 				amr.Price = in.Price
 			}
-			unit := ss.client.PriceUnit(cur.Instrument)
+			unit, lang := ss.client.PriceUnit(cur.Instrument), consent.Lang
 			next := venue.OrderRequest{Instrument: cur.Instrument, Side: venue.Side(cur.Side), Amount: amr.Amount, Price: amr.Price, PostOnly: amr.PostOnly}
 			pv := venue.BuildPreview(ctx, t.Quotes, ss.acc.Venue, ss.acc.Network, next, unit, time.Now())
-			p := orderPrompt(ss.acc, pv, next)
-			p.Title = "BOSSMCP: alterar ordem na " + venueNames[ss.acc.Venue] + " (" + networkLabel(ss.acc.Network) + ")"
-			p.Body = "Ordem " + cur.ID + " hoje: " + describeOrder(cur, unit) + ".\nPassa a: " +
-				fmtAmount(amr.Amount) + " a " + fmtPrice(amr.Price, unit) + ".\n" + marketLine(pv)
+			p := orderPrompt(lang, ss.acc, pv, next)
+			p.Title = text.F(lang, "amend.title", venueNames[ss.acc.Venue], networkLabel(lang, ss.acc.Network))
+			p.Body = text.F(lang, "amend.body", cur.ID, describeOrder(lang, cur, unit), fmtAmount(amr.Amount),
+				fmtPrice(amr.Price, unit), marketLine(lang, pv))
 			d, id := consent.Ask(ctx, p)
 			recordConsent(ctx, d, id)
 			if d != DecisionApproved {
@@ -330,22 +331,22 @@ func nonNil[T any](s []T) []T {
 	return s
 }
 
-// What follows renders the consent prompt. The notification body is short
-// (servers truncate); Details, behind the "Detalhes" button, is the full
-// preview. Portuguese only until phase 5's i18n (PROMPT.md §0).
+// What follows renders the consent prompt, in the language of BOSSMCP's
+// UI (Consent.Lang). The notification body is short (servers truncate);
+// Details, behind the "Detalhes" button, is the full preview.
 
-func networkLabel(n secrets.Network) string {
+func networkLabel(lang string, n secrets.Network) string {
 	if n == secrets.Mainnet {
-		return "MAINNET — dinheiro real"
+		return text.T(lang, "net.mainnet")
 	}
-	return "testnet"
+	return text.T(lang, "net.testnet")
 }
 
-func sideLabel(side string) string {
+func sideLabel(lang, side string) string {
 	if side == string(venue.Sell) {
-		return "VENDA"
+		return text.T(lang, "side.sell")
 	}
-	return "COMPRA"
+	return text.T(lang, "side.buy")
 }
 
 func fmtAmount(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
@@ -360,83 +361,86 @@ func fmtUSD(f float64) string {
 	return sign + "$" + strconv.FormatFloat(f, 'f', 2, 64)
 }
 
-func describeOrder(o venue.Order, unit string) string {
-	return fmt.Sprintf("%s %s %s a %s (executado %s)", sideLabel(o.Side), fmtAmount(o.Amount), o.Instrument,
+func describeOrder(lang string, o venue.Order, unit string) string {
+	return text.F(lang, "order.describe", sideLabel(lang, o.Side), fmtAmount(o.Amount), o.Instrument,
 		fmtPrice(o.Price, unit), fmtAmount(o.Filled))
 }
 
-func marketLine(pv venue.Preview) string {
+func marketLine(lang string, pv venue.Preview) string {
 	m := pv.Market
 	if m == nil {
-		return "Sem comparação de preço: " + previewUnavailablePT(pv)
+		return text.F(lang, "market.none", previewUnavailable(lang, pv))
 	}
-	verb := "pago"
+	key := "market.buy"
 	if pv.Side == venue.Sell {
-		verb = "recebido"
+		key = "market.sell"
 	}
-	s := fmt.Sprintf("Total estimado %s: %s (prêmio %s + taxa %s)", verb, fmtUSD(m.TotalUSD), fmtUSD(m.PremiumUSD), fmtUSD(m.FeeUSD))
-	if pv.Side == venue.Sell {
-		s = fmt.Sprintf("Total estimado %s: %s (prêmio %s − taxa %s)", verb, fmtUSD(m.TotalUSD), fmtUSD(m.PremiumUSD), fmtUSD(m.FeeUSD))
-	}
+	s := text.F(lang, key, fmtUSD(m.TotalUSD), fmtUSD(m.PremiumUSD), fmtUSD(m.FeeUSD))
 	if m.Crosses {
-		s += "; executa agora"
+		s += text.T(lang, "market.crosses")
 	}
 	if m.Stale {
-		s += ". ATENÇÃO: cotação desatualizada"
+		s += text.T(lang, "market.stale")
 	}
 	return s
 }
 
-func previewUnavailablePT(pv venue.Preview) string {
+func previewUnavailable(lang string, pv venue.Preview) string {
 	switch {
 	case pv.Network == string(secrets.Testnet):
-		return "ordem em testnet (os dados de mercado do BOSS são da mainnet)."
+		return text.T(lang, "market.testnet")
 	case strings.HasPrefix(pv.MarketUnavailable, "could not reach"):
-		return "o site do BOSS não respondeu."
+		return text.T(lang, "market.siteDown")
 	default:
-		return "o BOSS não tem cotação deste instrumento agora."
+		return text.T(lang, "market.noQuote")
 	}
 }
 
-func orderPrompt(acc secrets.Account, pv venue.Preview, r venue.OrderRequest) Prompt {
+func orderPrompt(lang string, acc secrets.Account, pv venue.Preview, r venue.OrderRequest) Prompt {
 	unit := pv.PriceUnit
-	head := fmt.Sprintf("%s %s %s a %s", sideLabel(string(r.Side)), fmtAmount(r.Amount), r.Instrument, fmtPrice(r.Price, unit))
+	side := sideLabel(lang, string(r.Side))
+	head := text.F(lang, "order.head", side, fmtAmount(r.Amount), r.Instrument, fmtPrice(r.Price, unit))
 	p := Prompt{
-		Title: fmt.Sprintf("BOSSMCP: %s na %s (%s)", sideLabel(string(r.Side)), venueNames[acc.Venue], networkLabel(acc.Network)),
-		Body:  head + "\nConta: " + acc.Name + "\n" + marketLine(pv),
+		Title: text.F(lang, "order.title", side, venueNames[acc.Venue], networkLabel(lang, acc.Network)),
+		Body:  head + "\n" + text.F(lang, "order.account", acc.Name) + "\n" + marketLine(lang, pv),
 	}
 
 	var d strings.Builder
 	fmt.Fprintf(&d, "%s\n\n", head)
-	fmt.Fprintf(&d, "Corretora: %s\nConta: %s (%s)\n", venueNames[acc.Venue], acc.Name, networkLabel(acc.Network))
+	fmt.Fprintf(&d, "%s\n%s\n", text.F(lang, "details.venue", venueNames[acc.Venue]),
+		text.F(lang, "details.account", acc.Name, networkLabel(lang, acc.Network)))
 	tif := r.TimeInForce
 	if tif == "" {
 		tif = "good_til_cancelled"
 	}
-	fmt.Fprintf(&d, "Tipo: limit, %s, post-only %s\n\n", tif, map[bool]string{true: "sim", false: "não"}[r.PostOnly])
+	postOnly := text.T(lang, "no")
+	if r.PostOnly {
+		postOnly = text.T(lang, "yes")
+	}
+	fmt.Fprintf(&d, "%s\n\n", text.F(lang, "details.type", tif, postOnly))
 	if m := pv.Market; m != nil {
-		fmt.Fprintf(&d, "Book (%s): bid %s × %s · ask %s × %s · mid %s\n", m.AsOf.Local().Format("15:04:05"),
-			fmtPrice(m.Bid, unit), fmtAmount(m.BidSize), fmtPrice(m.Ask, unit), fmtAmount(m.AskSize), fmtPrice(m.Mid, unit))
-		fmt.Fprintf(&d, "Underlying: %s\n", fmtUSD(m.Underlying))
+		d.WriteString(text.F(lang, "details.book", m.AsOf.Local().Format("15:04:05"),
+			fmtPrice(m.Bid, unit), fmtAmount(m.BidSize), fmtPrice(m.Ask, unit), fmtAmount(m.AskSize), fmtPrice(m.Mid, unit)) + "\n")
+		d.WriteString(text.F(lang, "details.under", fmtUSD(m.Underlying)) + "\n")
 		if m.Crosses {
-			fmt.Fprintf(&d, "O limite cruza o book: executa agora a %s", fmtPrice(m.ExpectedFill, unit))
+			d.WriteString(text.F(lang, "details.crosses", fmtPrice(m.ExpectedFill, unit)))
 			touch := m.AskSize
 			if pv.Side == venue.Sell {
 				touch = m.BidSize
 			}
 			if r.Amount > touch {
-				fmt.Fprintf(&d, " (só %s disponível nesse preço; o resto fica no book)", fmtAmount(touch))
+				d.WriteString(text.F(lang, "details.partial", fmtAmount(touch)))
 			}
 			d.WriteString("\n")
 		} else {
-			d.WriteString("O limite não cruza o book: a ordem fica aguardando execução.\n")
+			d.WriteString(text.T(lang, "details.rests") + "\n")
 		}
-		fmt.Fprintf(&d, "Distância do mid: %s\n%s\n", fmtUSD(m.VsMidUSD), marketLine(pv))
+		d.WriteString(text.F(lang, "details.vsMid", fmtUSD(m.VsMidUSD)) + "\n" + marketLine(lang, pv) + "\n")
 		if m.Stale {
-			d.WriteString("ATENÇÃO: a cotação tem mais de 2 minutos — o ingest pode estar parado.\n")
+			d.WriteString(text.T(lang, "details.stale") + "\n")
 		}
 	} else {
-		d.WriteString(marketLine(pv) + "\n")
+		d.WriteString(marketLine(lang, pv) + "\n")
 	}
 	p.Details = d.String()
 	return p

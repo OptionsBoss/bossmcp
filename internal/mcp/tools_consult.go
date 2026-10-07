@@ -97,10 +97,10 @@ func toURIs(md string) string {
 	})
 }
 
-func addConsultTools(s *sdk.Server, src *site.Client, defLang string, a *Audit) {
+func addConsultTools(s *sdk.Server, src *site.Client, defLang string, env *toolEnv) {
 	ro := &sdk.ToolAnnotations{ReadOnlyHint: true}
 
-	addTool(s, a, &sdk.Tool{Name: "trumae_list_strategies", Annotations: ro,
+	addTool(s, env, &sdk.Tool{Name: "trumae_list_strategies", Annotations: ro,
 		Description: "List every option strategy BOSS (trumae.tech) documents, with its classification."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in langArg) (*sdk.CallToolResult, listStrategiesOut, error) {
 			lang, err := resolveLang(in.Lang, defLang)
@@ -114,7 +114,7 @@ func addConsultTools(s *sdk.Server, src *site.Client, defLang string, a *Audit) 
 			return nil, listStrategiesOut{Strategies: list}, nil
 		})
 
-	addTool(s, a, &sdk.Tool{Name: "trumae_get_strategy", Annotations: ro,
+	addTool(s, env, &sdk.Tool{Name: "trumae_get_strategy", Annotations: ro,
 		Description: "Get one option strategy's full reference text: description, setup, legs, context, risk profile, pros/cons, effect of time and volatility, related strategies, plus the whole thing as markdown."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in getStrategyIn) (*sdk.CallToolResult, api.Strategy, error) {
 			lang, err := resolveLang(in.Lang, defLang)
@@ -129,7 +129,7 @@ func addConsultTools(s *sdk.Server, src *site.Client, defLang string, a *Audit) 
 			return nil, st, nil
 		})
 
-	addTool(s, a, &sdk.Tool{Name: "trumae_search", Annotations: ro,
+	addTool(s, env, &sdk.Tool{Name: "trumae_search", Annotations: ro,
 		Description: "Search BOSS's strategies (by name, then description), knowledge-base articles and glossary terms."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in searchIn) (*sdk.CallToolResult, searchOut, error) {
 			lang, err := resolveLang(in.Lang, defLang)
@@ -143,7 +143,7 @@ func addConsultTools(s *sdk.Server, src *site.Client, defLang string, a *Audit) 
 			return nil, searchOut{Results: res}, nil
 		})
 
-	addTool(s, a, &sdk.Tool{Name: "trumae_get_concept", Annotations: ro,
+	addTool(s, env, &sdk.Tool{Name: "trumae_get_concept", Annotations: ro,
 		Description: "Get the knowledge-base article explaining an options concept, as markdown."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in getConceptIn) (*sdk.CallToolResult, api.Article, error) {
 			lang, err := resolveLang(in.Lang, defLang)
@@ -158,7 +158,7 @@ func addConsultTools(s *sdk.Server, src *site.Client, defLang string, a *Audit) 
 			return nil, art, nil
 		})
 
-	addTool(s, a, &sdk.Tool{Name: "trumae_list_articles", Annotations: ro,
+	addTool(s, env, &sdk.Tool{Name: "trumae_list_articles", Annotations: ro,
 		Description: "List BOSS's published knowledge-base articles (options basics, Greeks, volatility, ...)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in langArg) (*sdk.CallToolResult, listArticlesOut, error) {
 			lang, err := resolveLang(in.Lang, defLang)
@@ -172,7 +172,7 @@ func addConsultTools(s *sdk.Server, src *site.Client, defLang string, a *Audit) 
 			return nil, listArticlesOut{Articles: list}, nil
 		})
 
-	addTool(s, a, &sdk.Tool{Name: "trumae_get_glossary", Annotations: ro,
+	addTool(s, env, &sdk.Tool{Name: "trumae_get_glossary", Annotations: ro,
 		Description: "Look up a glossary term's short definition, plus the article that explains it in depth when there is one."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in getGlossaryIn) (*sdk.CallToolResult, api.GlossaryEntry, error) {
 			lang, err := resolveLang(in.Lang, defLang)

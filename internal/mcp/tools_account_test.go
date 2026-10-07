@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -66,6 +67,11 @@ func newAccountFixture(t *testing.T, consent *Consent) accountFixture {
 
 func newFixture(t *testing.T, consent *Consent, trading *Trading) accountFixture {
 	t.Helper()
+	return newFixtureWith(t, consent, trading, nil)
+}
+
+func newFixtureWith(t *testing.T, consent *Consent, trading *Trading, pause *Pause) accountFixture {
+	t.Helper()
 	keyring.MockInit()
 	dir := t.TempDir()
 	st, err := secrets.Open(dir)
@@ -88,7 +94,7 @@ func newFixture(t *testing.T, consent *Consent, trading *Trading) accountFixture
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { audit.Close() })
-	cs := connectWith(t, Config{Version: "test", Lang: "en", Site: newSite(t, nil), Accounts: st, Consent: consent, Trading: trading, Audit: audit})
+	cs := connectWith(t, Config{Version: "test", Lang: "en", Site: newSite(t, nil), Accounts: st, Consent: consent, Trading: trading, Audit: audit, Pause: pause})
 	return accountFixture{cs: cs, accounts: st, auditLog: logPath}
 }
 
@@ -263,4 +269,54 @@ func TestNoToolTakesACredential(t *testing.T) {
 			}
 		}
 	}
+}
+
+// slowNotifier answers after a delay and records how many prompts were on
+// screen at once.
+type slowNotifier struct {
+	mu        sync.Mutex
+	open, max int
+}
+
+func (s *slowNotifier) SupportsActions() bool { return true }
+func (s *slowNotifier) Close() error          { return nil }
+func (s *slowNotifier) Notify(ctx context.Context, _ notify.Request) (notify.Result, error) {
+	s.mu.Lock()
+	s.open++
+	s.max = max(s.max, s.open)
+	s.mu.Unlock()
+	time.Sleep(30 * time.Millisecond)
+	s.mu.Lock()
+	s.open--
+	s.mu.Unlock()
+	return approve, nil
+}
+
+// D2 / phase 5: concurrent requests queue -- one prompt on screen at a
+// time, each answered on its own.
+func TestConsentPromptsOneAtATime(t *testing.T) {
+	n := &slowNotifier{}
+	c := &Consent{Notifier: n}
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if d, _ := c.Ask(context.Background(), Prompt{Title: "x"}); d != DecisionApproved {
+				t.Errorf("decision %q", d)
+			}
+		}()
+	}
+	wg.Wait()
+	if n.max != 1 {
+		t.Fatalf("%d prompts on screen at once", n.max)
+	}
+	// A caller that gives up while queued gets a no.
+	c.turn <- struct{}{}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if d, _ := c.Ask(ctx, Prompt{}); d != DecisionTimeout {
+		t.Fatalf("queued and abandoned: %q", d)
+	}
+	<-c.turn
 }

@@ -20,8 +20,11 @@ import (
 
 const markdownMIME = "text/markdown"
 
-func addResources(s *sdk.Server, src *site.Client, defLang string) {
+func addResources(s *sdk.Server, src *site.Client, defLang string, pause *Pause) {
 	read := func(ctx context.Context, req *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
+		if until, paused := pause.Until(); paused {
+			return nil, pausedError(until)
+		}
 		return readResource(ctx, src, req.Params.URI, defLang)
 	}
 	for _, t := range []sdk.ResourceTemplate{

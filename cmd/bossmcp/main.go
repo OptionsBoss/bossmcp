@@ -39,10 +39,13 @@ import (
 	"github.com/trumae/goboss/bossmcp/internal/secrets"
 	"github.com/trumae/goboss/bossmcp/internal/site"
 	"github.com/trumae/goboss/bossmcp/internal/sys"
+	"github.com/trumae/goboss/bossmcp/internal/text"
 	"github.com/trumae/goboss/bossmcp/internal/venue"
 )
 
-const version = "0.1.0-dev"
+// version is the release tag, set at build time by the release workflow
+// (-ldflags "-X main.version=..."); a local build reports the dev value.
+var version = "0.1.0-dev"
 
 // The main goroutine runs the UI loop (ui.UI.Loop), and the windowing
 // toolkit only works from the OS thread it was initialized on -- on macOS
@@ -62,12 +65,14 @@ func main() {
 	socket := fs.String("socket", "", "daemon socket path (default $XDG_RUNTIME_DIR/bossmcp/mcp.sock)")
 	var o daemonOpts
 	if cmd == "daemon" {
-		fs.StringVar(&o.lang, "lang", "en", "default content language for MCP answers: en, es or pt")
-		fs.DurationVar(&o.consentTimeout, "consent-timeout", mcp.DefaultConsentTimeout, "how long a consent prompt waits for an answer before it counts as a no")
+		fs.StringVar(&o.lang, "lang", "en", "UI language and default content language: en, es or pt (overrides prefs.json)")
+		fs.DurationVar(&o.consentTimeout, "consent-timeout", mcp.DefaultConsentTimeout, "how long a consent prompt waits for an answer before it counts as a no (overrides prefs.json)")
 		fs.StringVar(&o.siteURL, "site-url", site.DefaultURL, "the BOSS site whose /api/v1 serves every piece of content and the quotes behind order previews")
 		fs.BoolVar(&o.allowMainnet, "allow-mainnet-orders", false, "let order tools act on mainnet accounts (off: orders only go to testnet accounts; reads work on both)")
 	}
 	fs.Parse(args)
+	o.explicit = map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { o.explicit[f.Name] = true })
 
 	var level slog.Level
 	if err := level.UnmarshalText([]byte(*logLevel)); err != nil {
@@ -111,10 +116,22 @@ type daemonOpts struct {
 	consentTimeout time.Duration
 	siteURL        string
 	allowMainnet   bool
+	// explicit are the flags given on the command line; those win over
+	// prefs.json, which wins over the defaults.
+	explicit map[string]bool
+}
+
+// applyPrefs fills in what prefs.json sets, unless a flag said otherwise.
+func (o *daemonOpts) applyPrefs(p secrets.Prefs) {
+	if !o.explicit["lang"] && slices.Contains(api.Langs, p.Lang) {
+		o.lang = p.Lang
+	}
+	if !o.explicit["consent-timeout"] && p.ConsentTimeoutSeconds > 0 {
+		o.consentTimeout = time.Duration(p.ConsentTimeoutSeconds) * time.Second
+	}
 }
 
 func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, o daemonOpts) error {
-	lang := o.lang
 	icons, err := trayIcons()
 	if err != nil {
 		return err
@@ -123,17 +140,42 @@ func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, o da
 	if err != nil {
 		return err
 	}
+	firstRun := !secrets.PrefsExist(dir)
+	prefs, err := secrets.LoadPrefs(dir)
+	if err != nil {
+		return err
+	}
+	o.applyPrefs(prefs)
+	lang := o.lang
+	pauseFor := mcp.DefaultPause
+	if prefs.PauseMinutes > 0 {
+		pauseFor = time.Duration(prefs.PauseMinutes) * time.Minute
+	}
+
 	accounts, err := secrets.Open(dir)
 	if err != nil {
 		return err
 	}
-	audit, err := mcp.OpenAudit(filepath.Join(dir, "audit.log"))
+	auditPath := filepath.Join(dir, "audit.log")
+	audit, err := mcp.OpenAudit(auditPath)
 	if err != nil {
 		return err
 	}
 	defer audit.Close()
 
-	windows := ui.New()
+	// The tray redraws when anything it shows changes: a pause starting
+	// or running out, autostart toggled.
+	refresh := make(chan struct{}, 1)
+	redraw := func() {
+		select {
+		case refresh <- struct{}{}:
+		default:
+		}
+	}
+	pause := mcp.NewPause(redraw)
+	auto := newAutostart(dir, &prefs, redraw)
+
+	windows := ui.New(lang)
 	notifier, err := notify.New()
 	if err != nil {
 		// Consent still works through the consent window; without a
@@ -146,7 +188,7 @@ func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, o da
 			slog.Warn("notification server shows no buttons; consent will use a BOSSMCP window")
 		}
 	}
-	consent := &mcp.Consent{Notifier: notifier, Window: windows.AskConsent, Timeout: o.consentTimeout}
+	consent := &mcp.Consent{Notifier: notifier, Window: windows.AskConsent, Timeout: o.consentTimeout, Lang: lang}
 	if o.allowMainnet {
 		slog.Warn("orders on MAINNET accounts are enabled (-allow-mainnet-orders)")
 	}
@@ -169,10 +211,18 @@ func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, o da
 	served := make(chan error, 1)
 	go func() {
 		served <- mcp.Serve(ctx, mcp.NewServer(mcp.Config{
-			Version: version, Lang: lang, Site: boss, Accounts: accounts, Consent: consent, Trading: trading, Audit: audit,
+			Version: version, Lang: lang, Site: boss, Accounts: accounts, Consent: consent,
+			Trading: trading, Audit: audit, Pause: pause,
 		}), ln)
 	}()
 
+	open := func(name string, f func() error) func() {
+		return func() {
+			if err := f(); err != nil {
+				slog.Error("opening window", "window", name, "err", err)
+			}
+		}
+	}
 	trayDone := make(chan struct{})
 	go func() {
 		defer close(trayDone)
@@ -181,13 +231,30 @@ func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, o da
 			Title: "BOSSMCP",
 			Icons: icons,
 			Menu: []sys.MenuItem{
-				{Label: "Contas…", OnClick: func() {
-					if err := windows.OpenAccounts(ctx, accounts); err != nil {
-						slog.Error("opening accounts window", "err", err)
-					}
-				}},
-				{Label: "Sair", OnClick: quit},
+				{Label: text.T(lang, "tray.accounts"), OnClick: open("accounts", func() error { return windows.OpenAccounts(ctx, accounts) })},
+				{Label: text.T(lang, "tray.history"), OnClick: open("history", func() error { return windows.OpenHistory(ctx, auditPath) })},
+				{
+					LabelFunc: func() string {
+						if until, paused := pause.Until(); paused {
+							return text.F(lang, "tray.pausedUntil", until.Format("15:04"))
+						}
+						return text.T(lang, "tray.pause")
+					},
+					Checked: func() bool { _, paused := pause.Until(); return paused },
+					OnClick: func() {
+						if _, paused := pause.Until(); paused {
+							pause.Resume()
+							slog.Info("AI access resumed")
+						} else {
+							pause.For(pauseFor)
+							slog.Info("AI access paused", "for", pauseFor)
+						}
+					},
+				},
+				{Label: text.T(lang, "tray.autostart"), Checked: auto.enabled, OnClick: auto.toggle},
+				{Label: text.T(lang, "tray.quit"), OnClick: quit},
 			},
+			Refresh: refresh,
 		})
 		// The MCP server is the daemon's actual job and doesn't need a
 		// tray (no tray backend on this OS, no session bus in a headless
@@ -199,6 +266,16 @@ func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, o da
 		}
 	}()
 
+	if firstRun {
+		// Onboarding (PROMPT.md phase 5): the very first run opens the
+		// accounts window so setting up an account is the obvious next
+		// step. Only the first -- someone who only wants the content
+		// tools shouldn't get it at every login.
+		if err := secrets.SavePrefs(dir, prefs); err != nil {
+			slog.Warn("saving prefs.json", "err", err)
+		}
+		go open("accounts", func() error { return windows.OpenAccounts(ctx, accounts) })()
+	}
 	windows.Loop(ctx)
 	<-trayDone
 	return <-served

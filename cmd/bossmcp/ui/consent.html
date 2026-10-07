@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt">
+<html lang="{{.Lang}}">
 <head>
 <meta charset="utf-8">
 <!-- No network at all: this page only ever talks to Go through the bridge. -->
@@ -21,11 +21,11 @@
 <h1>{{.Title}}</h1>
 <p>{{.Body}}</p>
 <div class="actions">
-  <button type="button" id="deny">Rejeitar</button>
+  <button type="button" id="deny">{{t "consent.deny"}}</button>
   <!-- Disabled for a moment, and nothing autofocused: a window that pops
        up while someone is typing elsewhere must not turn a stray Enter or
        click into an approval. -->
-  <button type="button" id="approve" class="approve" disabled>Aprovar</button>
+  <button type="button" id="approve" class="approve" disabled>{{t "consent.approve"}}</button>
 </div>
 <script>
   setTimeout(() => { document.getElementById('approve').disabled = false; }, 1000);

@@ -81,28 +81,46 @@ func recordConsent(ctx context.Context, d Decision, id string) {
 	}
 }
 
-// addTool registers a tool through the audit wrapper. Every BOSSMCP tool
-// goes through here -- registering one with sdk.AddTool directly would
-// leave it out of the log.
+// toolEnv is what every tool call passes through before its handler:
+// the pause switch, then the audit log.
+type toolEnv struct {
+	audit *Audit
+	pause *Pause
+}
+
+// addTool registers a tool through toolEnv. Every BOSSMCP tool goes
+// through here -- registering one with sdk.AddTool directly would skip
+// both the pause switch and the log.
 //
 // Params is the tool's own typed input, marshaled back to JSON. That is
 // only safe because no tool takes a credential as input -- credentials go
 // in through the accounts wizard, never through MCP -- and
 // TestNoToolTakesACredential holds that.
-func addTool[In, Out any](s *sdk.Server, a *Audit, t *sdk.Tool, h sdk.ToolHandlerFor[In, Out]) {
-	if a == nil {
-		sdk.AddTool(s, t, h)
-		return
+func addTool[In, Out any](s *sdk.Server, env *toolEnv, t *sdk.Tool, h sdk.ToolHandlerFor[In, Out]) {
+	if env == nil {
+		env = &toolEnv{}
 	}
 	sdk.AddTool(s, t, func(ctx context.Context, req *sdk.CallToolRequest, in In) (*sdk.CallToolResult, Out, error) {
 		rec := &auditRecord{decision: DecisionNA}
-		start := a.now()
-		res, out, err := h(context.WithValue(ctx, auditKey{}, rec), req, in)
+		start := time.Now()
+		var (
+			res *sdk.CallToolResult
+			out Out
+			err error
+		)
+		if until, paused := env.pause.Until(); paused {
+			err = pausedError(until)
+		} else {
+			res, out, err = h(context.WithValue(ctx, auditKey{}, rec), req, in)
+		}
+		if env.audit == nil {
+			return res, out, err
+		}
 		params, _ := json.Marshal(in)
 		e := AuditEntry{
 			TS: start.UTC(), Action: t.Name, Params: params,
 			Decision: rec.decision, ConsentID: rec.consentID,
-			LatencyMS: a.now().Sub(start).Milliseconds(),
+			LatencyMS: time.Since(start).Milliseconds(),
 		}
 		var te *Error
 		if errors.As(err, &te) {
@@ -110,7 +128,7 @@ func addTool[In, Out any](s *sdk.Server, a *Audit, t *sdk.Tool, h sdk.ToolHandle
 		} else if err != nil {
 			e.Reason = err.Error()
 		}
-		if lerr := a.log(e); lerr != nil {
+		if lerr := env.audit.log(e); lerr != nil {
 			slog.Error("writing audit log", "err", lerr)
 		}
 		return res, out, err

@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"log/slog"
 	"os"
+	"sync/atomic"
 
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
@@ -65,7 +66,8 @@ func runTray(ctx context.Context, conn *dbus.Conn, cfg TrayConfig) error {
 	if err := exportItem(conn, cfg); err != nil {
 		return err
 	}
-	if err := exportMenu(conn, cfg.Menu); err != nil {
+	menu, err := exportMenu(conn, cfg.Menu)
+	if err != nil {
 		return err
 	}
 
@@ -90,6 +92,8 @@ func runTray(ctx context.Context, conn *dbus.Conn, cfg TrayConfig) error {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-cfg.Refresh:
+			menu.refresh()
 		case s, ok := <-sigs:
 			if !ok {
 				return errors.New("sys: session bus connection closed")
@@ -216,15 +220,22 @@ type menuEvent struct {
 	Timestamp uint32
 }
 
-// dbusMenu serves a flat, static menu: id 0 is the root, item i of the
-// config is id i+1. The menu never changes after export, so the layout
-// revision is constant, LayoutUpdated is never emitted, and concurrent
-// bus calls need no lock.
+// dbusMenu serves a flat menu: id 0 is the root, item i of the config is
+// id i+1. The set of items never changes; labels and checkboxes are read
+// from the item's funcs on every request, and refresh bumps the layout
+// revision and emits LayoutUpdated so the host asks again.
 type dbusMenu struct {
-	items []MenuItem
+	items    []MenuItem
+	conn     *dbus.Conn
+	revision atomic.Uint32
 }
 
-const menuRevision uint32 = 1
+func (m *dbusMenu) refresh() {
+	rev := m.revision.Add(1)
+	if err := m.conn.Emit(menuPath, menuIface+".LayoutUpdated", rev, int32(0)); err != nil {
+		slog.Debug("tray: emitting LayoutUpdated", "err", err)
+	}
+}
 
 func (m *dbusMenu) itemProps(id int32) (map[string]dbus.Variant, bool) {
 	if id == 0 {
@@ -233,11 +244,25 @@ func (m *dbusMenu) itemProps(id int32) (map[string]dbus.Variant, bool) {
 	if id < 1 || int(id) > len(m.items) {
 		return nil, false
 	}
-	return map[string]dbus.Variant{
-		"label":   dbus.MakeVariant(m.items[id-1].Label),
+	it := m.items[id-1]
+	label := it.Label
+	if it.LabelFunc != nil {
+		label = it.LabelFunc()
+	}
+	props := map[string]dbus.Variant{
+		"label":   dbus.MakeVariant(label),
 		"enabled": dbus.MakeVariant(true),
 		"visible": dbus.MakeVariant(true),
-	}, true
+	}
+	if it.Checked != nil {
+		state := int32(0)
+		if it.Checked() {
+			state = 1
+		}
+		props["toggle-type"] = dbus.MakeVariant("checkmark")
+		props["toggle-state"] = dbus.MakeVariant(state)
+	}
+	return props, true
 }
 
 func unknownItem(id int32) *dbus.Error {
@@ -258,7 +283,7 @@ func (m *dbusMenu) GetLayout(parentID, depth int32, names []string) (uint32, men
 				dbus.MakeVariant(menuLayout{ID: id, Props: p, Children: []dbus.Variant{}}))
 		}
 	}
-	return menuRevision, layout, nil
+	return m.revision.Load(), layout, nil
 }
 
 func (m *dbusMenu) GetGroupProperties(ids []int32, names []string) ([]menuItemProps, *dbus.Error) {
@@ -316,8 +341,9 @@ func (m *dbusMenu) AboutToShowGroup(ids []int32) ([]int32, []int32, *dbus.Error)
 	return []int32{}, []int32{}, nil
 }
 
-func exportMenu(conn *dbus.Conn, items []MenuItem) error {
-	menu := &dbusMenu{items: items}
+func exportMenu(conn *dbus.Conn, items []MenuItem) (*dbusMenu, error) {
+	menu := &dbusMenu{items: items, conn: conn}
+	menu.revision.Store(1)
 	props, err := prop.Export(conn, menuPath, prop.Map{menuIface: {
 		"Version":       {Value: uint32(3), Emit: prop.EmitConst},
 		"TextDirection": {Value: "ltr", Emit: prop.EmitConst},
@@ -325,10 +351,10 @@ func exportMenu(conn *dbus.Conn, items []MenuItem) error {
 		"IconThemePath": {Value: []string{}, Emit: prop.EmitConst},
 	}})
 	if err != nil {
-		return fmt.Errorf("sys: exporting menu properties: %w", err)
+		return nil, fmt.Errorf("sys: exporting menu properties: %w", err)
 	}
 	if err := conn.Export(menu, menuPath, menuIface); err != nil {
-		return fmt.Errorf("sys: exporting menu: %w", err)
+		return nil, fmt.Errorf("sys: exporting menu: %w", err)
 	}
-	return exportIntrospection(conn, menuPath, menuIface, menu, props)
+	return menu, exportIntrospection(conn, menuPath, menuIface, menu, props)
 }

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>{{t "hist.title"}}</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --fg: #1a1a1a; --muted: #666; --line: #ddd; --accent: #1f6feb; --danger: #c62828; --ok: #2e7d32; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1e1e1e; --fg: #eee; --muted: #aaa; --line: #3a3a3a; --accent: #4c8dff; --danger: #ef6b6b; --ok: #7bc47f; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px 24px; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 14px; }
+  form { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; margin-bottom: 12px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 13px; }
+  input, select, button { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--fg); }
+  button { cursor: pointer; background: var(--accent); border-color: var(--accent); color: #fff; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  td.time { white-space: nowrap; }
+  td.params { font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
+  .approved { color: var(--ok); } .denied, .timeout, .unavailable { color: var(--danger); }
+  .reason { color: var(--muted); }
+  .note, .empty { color: var(--muted); margin: 10px 0; }
+</style>
+</head>
+<body data-i18n="{{.I18N}}">
+<h1>{{t "hist.heading"}}</h1>
+<p class="lead">{{t "hist.lead"}}</p>
+<form id="filter">
+  <label>{{t "hist.from"}} <input type="date" name="from"></label>
+  <label>{{t "hist.to"}} <input type="date" name="to"></label>
+  <label>{{t "hist.venue"}}
+    <select name="venue"><option value="">{{t "hist.any"}}</option><option value="deribit">Deribit</option><option value="okx">OKX</option><option value="bybit">Bybit</option></select>
+  </label>
+  <label>{{t "hist.decision"}}
+    <select name="decision">
+      <option value="">{{t "hist.any"}}</option>
+      <option value="approved">{{t "dec.approved"}}</option>
+      <option value="denied">{{t "dec.denied"}}</option>
+      <option value="timeout">{{t "dec.timeout"}}</option>
+      <option value="unavailable">{{t "dec.unavailable"}}</option>
+      <option value="n/a">{{t "dec.n/a"}}</option>
+    </select>
+  </label>
+  <button type="submit">{{t "hist.apply"}}</button>
+</form>
+<div id="note" class="note" hidden></div>
+<table>
+  <thead><tr><th>{{t "hist.th.time"}}</th><th>{{t "hist.th.action"}}</th><th>{{t "hist.th.params"}}</th><th>{{t "hist.th.result"}}</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<div id="empty" class="empty" hidden>{{t "hist.empty"}}</div>
+<script>
+const T = JSON.parse(document.body.dataset.i18n);
+const form = document.getElementById('filter');
+
+function td(text, cls) { const c = document.createElement('td'); c.textContent = text; if (cls) c.className = cls; return c; }
+
+async function load() {
+  const f = new FormData(form);
+  const v = await bossHistory({ from: f.get('from'), to: f.get('to'), venue: f.get('venue'), decision: f.get('decision') });
+  const rows = document.getElementById('rows');
+  rows.replaceChildren();
+  document.getElementById('empty').hidden = v.entries.length > 0;
+  const note = document.getElementById('note');
+  note.hidden = !v.truncated;
+  note.textContent = (T['hist.truncated'] || '').replace('%s', v.limit);
+  for (const e of v.entries) {
+    const tr = document.createElement('tr');
+    tr.append(td(new Date(e.ts).toLocaleString(document.documentElement.lang), 'time'));
+    tr.append(td(e.action));
+    tr.append(td(JSON.stringify(e.params), 'params'));
+    const res = td(T['dec.' + e.decision] || e.decision, e.decision);
+    if (e.reason) { const r = document.createElement('div'); r.className = 'reason'; r.textContent = e.reason; res.append(r); }
+    tr.append(res);
+    rows.append(tr);
+  }
+}
+
+form.addEventListener('submit', ev => { ev.preventDefault(); load().catch(e => alert(String(e))); });
+load().catch(e => alert(String(e)));
+</script>
+</body>
+</html>

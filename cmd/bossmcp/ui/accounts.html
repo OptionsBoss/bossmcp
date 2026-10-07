@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="pt">
+<html lang="{{.Lang}}">
 <head>
 <meta charset="utf-8">
 <!-- No network at all: an API secret typed here can only go to Go through
      the bridge, never to any URL, even if something were injected. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>BOSSMCP — Contas</title>
+<title>{{t "acc.title"}}</title>
 <style>
   :root { color-scheme: light dark; --bg: #fff; --fg: #1a1a1a; --muted: #666; --line: #ddd; --accent: #1f6feb; --danger: #c62828; --warn-bg: #fff4e5; --warn-fg: #8a4b00; }
   @media (prefers-color-scheme: dark) { :root { --bg: #1e1e1e; --fg: #eee; --muted: #aaa; --line: #3a3a3a; --accent: #4c8dff; --danger: #ef6b6b; --warn-bg: #3a2a12; --warn-fg: #f3c27a; } }
@@ -37,44 +37,46 @@
   #passphrase-row[hidden] { display: none; }
 </style>
 </head>
-<body>
-<h1>Contas nas corretoras</h1>
-<p class="lead">As credenciais ficam só no chaveiro do sistema. A IA vê apenas o nome e a rede da conta padrão de cada corretora, nunca a credencial.</p>
+<body data-i18n="{{.I18N}}">
+<h1>{{t "acc.heading"}}</h1>
+<p class="lead">{{t "acc.lead"}}</p>
 
-<h2>Contas configuradas</h2>
+<h2>{{t "acc.configured"}}</h2>
 <table>
-  <thead><tr><th>Corretora</th><th>Nome</th><th>Rede</th><th>Rótulo</th><th></th></tr></thead>
+  <thead><tr><th>{{t "acc.th.venue"}}</th><th>{{t "acc.th.name"}}</th><th>{{t "acc.th.network"}}</th><th>{{t "acc.th.label"}}</th><th></th></tr></thead>
   <tbody id="accounts"></tbody>
 </table>
-<div id="empty" class="empty" hidden>Nenhuma conta ainda.</div>
+<div id="empty" class="empty" hidden>{{t "acc.empty"}}</div>
 <div id="list-msg" class="msg"></div>
 
-<h2>Adicionar conta</h2>
+<h2>{{t "acc.add"}}</h2>
 <form id="add" autocomplete="off">
-  <label>Corretora
+  <label>{{t "field.venue"}}
     <select name="venue" required>
       <option value="deribit">Deribit</option>
       <option value="okx">OKX</option>
       <option value="bybit">Bybit</option>
     </select>
   </label>
-  <label>Nome <input name="name" required maxlength="64" placeholder="ex.: principal" spellcheck="false"></label>
+  <label>{{t "field.name"}} <input name="name" required maxlength="64" placeholder="{{t "acc.namePh"}}" spellcheck="false"></label>
   <!-- No network preselected (PROMPT.md D4): the person must say which. -->
   <fieldset class="full">
-    <legend>Rede</legend>
+    <legend>{{t "field.network"}}</legend>
     <label><input type="radio" name="network" value="testnet" required> Testnet</label>
-    <label><input type="radio" name="network" value="mainnet"> Mainnet (dinheiro real)</label>
+    <label><input type="radio" name="network" value="mainnet"> {{t "acc.mainnet"}}</label>
   </fieldset>
-  <label class="full">Rótulo (opcional) <input name="label" maxlength="80"></label>
-  <label class="full">API key <input name="apiKey" required spellcheck="false" autocomplete="off"></label>
-  <label class="full">Secret <input name="secret" type="password" required autocomplete="new-password"></label>
-  <label class="full" id="passphrase-row" hidden>Passphrase (OKX) <input name="passphrase" type="password" autocomplete="new-password"></label>
-  <p class="note full">Use uma chave com permissão só de leitura e negociação. Nunca habilite saques numa chave usada pelo BOSSMCP.</p>
-  <div class="full"><button type="submit" class="primary">Salvar</button></div>
+  <label class="full">{{t "acc.labelOpt"}} <input name="label" maxlength="80"></label>
+  <label class="full">{{t "field.api_key"}} <input name="apiKey" required spellcheck="false" autocomplete="off"></label>
+  <label class="full">{{t "field.secret"}} <input name="secret" type="password" required autocomplete="new-password"></label>
+  <label class="full" id="passphrase-row" hidden>{{t "acc.passphraseOkx"}} <input name="passphrase" type="password" autocomplete="new-password"></label>
+  <p class="note full">{{t "acc.note"}}</p>
+  <div class="full"><button type="submit" class="primary">{{t "acc.save"}}</button></div>
 </form>
 <div id="add-msg" class="msg"></div>
 
 <script>
+const T = JSON.parse(document.body.dataset.i18n);
+const fmt = (key, ...args) => { let i = 0; return (T[key] || key).replace(/%s/g, () => args[i++]); };
 const VENUES = { deribit: 'Deribit', okx: 'OKX', bybit: 'Bybit' };
 const form = document.getElementById('add');
 const passRow = document.getElementById('passphrase-row');
@@ -100,7 +102,7 @@ async function refresh() {
     const tr = document.createElement('tr');
     tr.append(cell(VENUES[a.venue] || a.venue));
     const name = cell(a.name + ' ');
-    if (a.default) name.append(tag('padrão', 'default'));
+    if (a.default) name.append(tag(T['acc.default'], 'default'));
     tr.append(name);
     const net = document.createElement('td');
     net.append(tag(a.network, a.network));
@@ -108,7 +110,7 @@ async function refresh() {
     const actions = document.createElement('td');
     if (!a.default) {
       const b = document.createElement('button');
-      b.textContent = 'Tornar padrão';
+      b.textContent = T['acc.makeDefault'];
       b.addEventListener('click', async () => {
         try { await bossSetDefault(a.venue, a.name); setMsg('list-msg', ''); await refresh(); }
         catch (e) { setMsg('list-msg', errText(e), true); }
@@ -116,10 +118,10 @@ async function refresh() {
       actions.append(b, ' ');
     }
     const rm = document.createElement('button');
-    rm.textContent = 'Remover';
+    rm.textContent = T['acc.remove'];
     rm.className = 'danger';
     rm.addEventListener('click', async () => {
-      if (!confirm('Remover a conta "' + a.name + '" (' + (VENUES[a.venue] || a.venue) + ') e apagar a credencial do chaveiro?')) return;
+      if (!confirm(fmt('acc.removeConfirm', a.name, VENUES[a.venue] || a.venue))) return;
       try { await bossRemove(a.venue, a.name); setMsg('list-msg', ''); await refresh(); }
       catch (e) { setMsg('list-msg', errText(e), true); }
     });
@@ -144,7 +146,7 @@ form.addEventListener('submit', async (ev) => {
     // Clear the credential fields from the page as soon as Go has them.
     form.reset();
     passRow.hidden = true;
-    setMsg('add-msg', 'Conta salva no chaveiro do sistema.');
+    setMsg('add-msg', T['acc.saved']);
     await refresh();
   } catch (e) {
     setMsg('add-msg', errText(e), true);

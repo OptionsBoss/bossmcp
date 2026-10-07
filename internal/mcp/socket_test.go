@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -98,5 +100,32 @@ func TestBridgeWithoutDaemonFailsClearly(t *testing.T) {
 	err := Bridge(context.Background(), filepath.Join(t.TempDir(), "none.sock"), nil, io.Discard)
 	if err == nil {
 		t.Fatal("Bridge succeeded with no daemon")
+	}
+}
+
+// The kernel reports our own uid for a connection we make to ourselves --
+// the check Serve applies to every bridge.
+func TestPeerUIDIsTheConnectingUser(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "p.sock")
+	ln, err := Listen(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		c, err := net.Dial("unix", path)
+		if err == nil {
+			defer c.Close()
+			time.Sleep(200 * time.Millisecond)
+		}
+	}()
+	c, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	uid, ok := peerUID(c)
+	if runtime.GOOS == "linux" && (!ok || uid != uint32(os.Getuid())) {
+		t.Fatalf("peerUID = %d, %v; want %d", uid, ok, os.Getuid())
 	}
 }

@@ -93,7 +93,7 @@ func newTradingFixture(t *testing.T, answer notify.Result, window ...WindowPromp
 		}
 		return tf.client, nil
 	}}
-	consent := &Consent{Notifier: tf.notifier}
+	consent := &Consent{Notifier: tf.notifier, Lang: "pt"}
 	if len(window) > 0 {
 		consent.Window = window[0]
 	}
@@ -284,6 +284,25 @@ func TestVenueReadsAreAuditedWithoutConsent(t *testing.T) {
 	for _, e := range f.entries(t) {
 		if e.Decision != DecisionNA {
 			t.Fatalf("read audited as %+v", e)
+		}
+	}
+}
+
+// The prompt follows BOSSMCP's UI language, not a fixed one.
+func TestPromptLanguage(t *testing.T) {
+	acc := secrets.Account{Venue: "deribit", Name: "main", Network: secrets.Mainnet}
+	pv := venue.Preview{Venue: "deribit", Network: "mainnet", Instrument: inst, Side: venue.Sell, PriceUnit: "BTC", MarketUnavailable: "x"}
+	r := venue.OrderRequest{Instrument: inst, Side: venue.Sell, Amount: 1, Price: 0.02}
+	for lang, want := range map[string][]string{
+		"en": {"SELL on Deribit (MAINNET — real money)", "at 0.02 BTC", "Account: main"},
+		"es": {"VENTA en Deribit (MAINNET — dinero real)", "Cuenta: main"},
+		"pt": {"VENDA na Deribit (MAINNET — dinheiro real)", "Conta: main"},
+	} {
+		p := orderPrompt(lang, acc, pv, r)
+		for _, w := range want {
+			if !strings.Contains(p.Title+"\n"+p.Body, w) {
+				t.Errorf("%s prompt lacks %q:\n%s\n%s", lang, w, p.Title, p.Body)
+			}
 		}
 	}
 }

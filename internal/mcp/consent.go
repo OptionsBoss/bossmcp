@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/trumae/goboss/bossmcp/internal/notify"
+	"github.com/trumae/goboss/bossmcp/internal/text"
 )
 
 // DefaultConsentTimeout is PROMPT.md D8's 30s.
@@ -47,6 +49,16 @@ type Consent struct {
 	Notifier notify.Notifier // nil when there's no notification server
 	Window   WindowPrompt    // nil when there's no display
 	Timeout  time.Duration
+	// Lang is the language prompts and buttons are shown in -- BOSSMCP's
+	// UI language, not the AI's.
+	Lang string
+
+	// turn admits one prompt at a time (PROMPT.md §0, phase 5: D2's one
+	// approval per action, never an "approve all"). Several requests at
+	// once queue instead of stacking notifications a person could click
+	// through without reading.
+	turnOnce sync.Once
+	turn     chan struct{}
 }
 
 // Prompt is one consent question.
@@ -63,6 +75,15 @@ type Prompt struct {
 // that ties the audit entry to this prompt.
 func (c *Consent) Ask(ctx context.Context, p Prompt) (Decision, string) {
 	id := newConsentID()
+	c.turnOnce.Do(func() { c.turn = make(chan struct{}, 1) })
+	select {
+	case c.turn <- struct{}{}:
+		defer func() { <-c.turn }()
+	case <-ctx.Done():
+		// The caller gave up while queued behind another prompt.
+		return DecisionTimeout, id
+	}
+	// The timeout starts once the prompt is on screen, not while queued.
 	timeout := c.Timeout
 	if timeout <= 0 {
 		timeout = DefaultConsentTimeout
@@ -75,11 +96,15 @@ func (c *Consent) Ask(ctx context.Context, p Prompt) (Decision, string) {
 		windowText = p.Details
 	}
 	if c.Notifier != nil && c.Notifier.SupportsActions() {
-		actions := []notify.Action{{Key: "approve", Label: "Aprovar"}, {Key: "deny", Label: "Rejeitar"}}
+		actions := []notify.Action{
+			{Key: "approve", Label: text.T(c.Lang, "consent.approve")},
+			{Key: "deny", Label: text.T(c.Lang, "consent.deny")},
+		}
 		if p.Details != "" {
 			// "default" is what most servers invoke on a click on the
 			// notification's body; it means "show me more" too.
-			actions = append(actions, notify.Action{Key: "details", Label: "Detalhes"}, notify.Action{Key: "default", Label: "Detalhes"})
+			details := text.T(c.Lang, "consent.details")
+			actions = append(actions, notify.Action{Key: "details", Label: details}, notify.Action{Key: "default", Label: details})
 		}
 		r, err := c.Notifier.Notify(ctx, notify.Request{Title: p.Title, Body: p.Body, Critical: true, Actions: actions})
 		if err == nil {

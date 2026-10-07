@@ -122,15 +122,20 @@ func Open(dir string) (*Store, error) {
 	return s, nil
 }
 
-// save writes accounts.json atomically (temp file + rename in the same
-// directory), so a crash mid-write never leaves a truncated index of
-// keychain items the user can't see anymore.
+// save writes accounts.json atomically: a truncated file would be an
+// index of keychain items the user can't see anymore.
 func (s *Store) save() error {
 	b, err := json.MarshalIndent(s.data, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".accounts-*.json")
+	return writeAtomic(s.path, append(b, '\n'))
+}
+
+// writeAtomic writes path as 0600 via a temp file and rename in the same
+// directory, so a crash mid-write never leaves a truncated file behind.
+func writeAtomic(path string, b []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
 	if err != nil {
 		return err
 	}
@@ -139,14 +144,14 @@ func (s *Store) save() error {
 		tmp.Close()
 		return err
 	}
-	if _, err := tmp.Write(append(b, '\n')); err != nil {
+	if _, err := tmp.Write(b); err != nil {
 		tmp.Close()
 		return err
 	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), s.path)
+	return os.Rename(tmp.Name(), path)
 }
 
 func (s *Store) find(venue, name string) int {

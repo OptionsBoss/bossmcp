@@ -11,10 +11,12 @@ import (
 )
 
 // The daemon and `bossmcp bridge` meet on a Unix socket inside a 0700
-// per-user directory. That directory's permissions are the access control
-// until the pairing challenge lands (PROMPT.md §6 phase 5): only the
-// user's own processes can reach the socket, and nothing ever listens on
-// TCP, so BOSSMCP opens no network port at all (PROMPT.md §13).
+// per-user directory, and Serve also checks every connection's peer user
+// id with the kernel (peerUID): only the user's own processes get a
+// session. That replaces PROMPT.md §7's pairing file -- a key readable by
+// exactly the same processes that can already reach the socket adds
+// nothing (PROMPT.md §0, phase 5). Nothing ever listens on TCP, so BOSSMCP
+// opens no network port at all (PROMPT.md §13).
 
 // ErrAlreadyRunning means another daemon is already serving on the socket.
 var ErrAlreadyRunning = errors.New("bossmcp is already running")

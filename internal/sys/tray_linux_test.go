@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -43,11 +44,26 @@ func TestRunTrayLifecycle(t *testing.T) {
 	defer cancel()
 	icon := image.NewNRGBA(image.Rect(0, 0, 16, 16))
 	done := make(chan error, 1)
+	var paused atomic.Bool
+	refresh := make(chan struct{}, 1)
 	go func() {
 		done <- runTray(ctx, itemConn, TrayConfig{
 			ID: "bossmcp", Title: "BOSSMCP",
 			Icons: []image.Image{icon},
-			Menu:  []MenuItem{{Label: "Sair", OnClick: cancel}},
+			Menu: []MenuItem{
+				{
+					LabelFunc: func() string {
+						if paused.Load() {
+							return "Paused"
+						}
+						return "Pause"
+					},
+					Checked: paused.Load,
+					OnClick: func() { paused.Store(!paused.Load()); refresh <- struct{}{} },
+				},
+				{Label: "Sair", OnClick: cancel},
+			},
+			Refresh: refresh,
 		})
 	}()
 
@@ -109,13 +125,48 @@ func TestRunTrayLifecycle(t *testing.T) {
 	if err := menu.Call(menuIface+".GetLayout", 0, int32(0), int32(-1), []string{}).Store(&rev, &layout); err != nil {
 		t.Fatal(err)
 	}
-	if len(layout.Children) != 1 {
-		t.Fatalf("root has %d children, want 1", len(layout.Children))
+	if len(layout.Children) != 2 {
+		t.Fatalf("root has %d children, want 2", len(layout.Children))
 	}
-	var child menuLayout
-	if err := dbus.Store([]any{layout.Children[0].Value()}, &child); err != nil {
+	entry := func(i int) menuLayout {
+		t.Helper()
+		var l menuLayout
+		if err := menu.Call(menuIface+".GetLayout", 0, int32(0), int32(-1), []string{}).Store(&rev, &l); err != nil {
+			t.Fatal(err)
+		}
+		var c menuLayout
+		if err := dbus.Store([]any{l.Children[i].Value()}, &c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	toggle := entry(0)
+	if toggle.Props["toggle-type"].Value() != "checkmark" || toggle.Props["toggle-state"].Value() != int32(0) || toggle.Props["label"].Value() != "Pause" {
+		t.Fatalf("checkbox item = %v", toggle.Props)
+	}
+
+	// Clicking the checkbox flips it, and the tray tells the host to
+	// redraw with a new revision.
+	if err := hostConn.AddMatchSignal(dbus.WithMatchInterface(menuIface), dbus.WithMatchMember("LayoutUpdated")); err != nil {
 		t.Fatal(err)
 	}
+	updates := make(chan *dbus.Signal, 4)
+	hostConn.Signal(updates)
+	if err := menu.Call(menuIface+".Event", 0, toggle.ID, "clicked", dbus.MakeVariant(""), uint32(0)).Err; err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case s := <-updates:
+		if s.Body[0].(uint32) <= rev {
+			t.Fatalf("LayoutUpdated revision %v not above %d", s.Body[0], rev)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no LayoutUpdated after a change")
+	}
+	if c := entry(0); c.Props["toggle-state"].Value() != int32(1) || c.Props["label"].Value() != "Paused" {
+		t.Fatalf("after click = %v", c.Props)
+	}
+	child := entry(1)
 	if label := child.Props["label"].Value(); label != "Sair" {
 		t.Fatalf("menu item label = %v", label)
 	}

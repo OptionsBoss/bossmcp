@@ -2,17 +2,14 @@ package ui
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"log/slog"
 
 	"github.com/crgimenes/glaze"
 
 	"github.com/trumae/goboss/bossmcp/internal/secrets"
+	"github.com/trumae/goboss/bossmcp/internal/text"
 )
-
-//go:embed accounts.html
-var accountsHTML string
 
 // accountView is what the wizard page gets back about an account: the
 // metadata, never the credential.
@@ -39,10 +36,10 @@ type addForm struct {
 // so none of it goes through the consent gate -- that gate is for what
 // the AI asks for.
 func (u *UI) OpenAccounts(ctx context.Context, store *secrets.Store) error {
-	return u.show(ctx, "accounts", "BOSSMCP — Contas", 760, 640, accountsBuild(store))
+	return u.show(ctx, "accounts", text.T(u.lang, "acc.title"), 760, 640, u.accountsBuild(store))
 }
 
-func accountsBuild(store *secrets.Store) func(glaze.WebView) error {
+func (u *UI) accountsBuild(store *secrets.Store) func(glaze.WebView) error {
 	return func(w glaze.WebView) error {
 		binds := map[string]any{
 			"bossList": func() ([]accountView, error) {
@@ -59,21 +56,21 @@ func accountsBuild(store *secrets.Store) func(glaze.WebView) error {
 				a := secrets.Account{Venue: f.Venue, Name: f.Name, Network: secrets.Network(f.Network), Label: f.Label}
 				err := store.Add(a, secrets.Credential{APIKey: f.APIKey, Secret: f.Secret, Passphrase: f.Passphrase})
 				if err != nil {
-					return friendly(err)
+					return u.friendly(err)
 				}
 				slog.Info("account added", "venue", a.Venue, "name", a.Name, "network", a.Network)
 				return nil
 			},
 			"bossRemove": func(venue, name string) error {
 				if err := store.Remove(venue, name); err != nil {
-					return friendly(err)
+					return u.friendly(err)
 				}
 				slog.Info("account removed", "venue", venue, "name", name)
 				return nil
 			},
 			"bossSetDefault": func(venue, name string) error {
 				if err := store.SetDefault(venue, name); err != nil {
-					return friendly(err)
+					return u.friendly(err)
 				}
 				slog.Info("default account changed", "venue", venue, "name", name, "by", "user")
 				return nil
@@ -84,40 +81,40 @@ func accountsBuild(store *secrets.Store) func(glaze.WebView) error {
 				return err
 			}
 		}
-		w.SetHtml(accountsHTML)
+		html, err := u.page("accounts.html", map[string]any{})
+		if err != nil {
+			return err
+		}
+		w.SetHtml(html)
 		return nil
 	}
 }
 
-var fieldNames = map[string]string{
-	"venue": "Corretora", "name": "Nome", "network": "Rede",
-	"api_key": "API key", "secret": "Secret", "passphrase": "Passphrase",
-}
-
-var reasons = map[string]string{
-	"required":                  "obrigatório",
-	"required for OKX":          "obrigatório na OKX",
-	"unknown venue":             "corretora desconhecida",
-	"choose testnet or mainnet": "escolha testnet ou mainnet",
-	"1-64 letters, digits, spaces, '.', '_' or '-'": "1 a 64 letras, dígitos, espaços, '.', '_' ou '-'",
+// reasonKeys maps secrets.ValidationError reasons to catalog keys.
+var reasonKeys = map[string]string{
+	"required":                  "reason.required",
+	"required for OKX":          "reason.okx",
+	"unknown venue":             "reason.venue",
+	"choose testnet or mainnet": "reason.network",
+	"1-64 letters, digits, spaces, '.', '_' or '-'": "reason.name",
 }
 
 // friendly turns a store error into the message the wizard shows. It
 // never includes form values -- in particular never a credential.
-func friendly(err error) error {
+func (u *UI) friendly(err error) error {
 	var ve *secrets.ValidationError
 	switch {
 	case errors.As(err, &ve):
-		r := reasons[ve.Reason]
-		if r == "" {
-			r = ve.Reason
+		reason := ve.Reason
+		if key, ok := reasonKeys[ve.Reason]; ok {
+			reason = text.T(u.lang, key)
 		}
-		return errors.New(fieldNames[ve.Field] + ": " + r)
+		return errors.New(text.T(u.lang, "field."+ve.Field) + ": " + reason)
 	case errors.Is(err, secrets.ErrExists):
-		return errors.New("Já existe uma conta com esse nome nessa corretora.")
+		return errors.New(text.T(u.lang, "acc.exists"))
 	case errors.Is(err, secrets.ErrNotFound):
-		return errors.New("Conta não encontrada.")
+		return errors.New(text.T(u.lang, "acc.notFound"))
 	default:
-		return errors.New("Não foi possível concluir: " + err.Error())
+		return errors.New(text.F(u.lang, "acc.failed", err.Error()))
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 // The daemon and `bossmcp bridge` meet on a Unix socket inside a 0700
@@ -23,7 +24,9 @@ var ErrAlreadyRunning = errors.New("bossmcp is already running")
 
 // SocketPath is $XDG_RUNTIME_DIR/bossmcp/mcp.sock -- the runtime dir is
 // per-user, 0700 and cleared at logout, which is exactly a socket's
-// lifetime -- falling back to the user config dir where there's none.
+// lifetime -- falling back to the user config dir where there's none
+// (always on macOS: ~/Library/Application Support/bossmcp/mcp.sock, next
+// to the config, in the same 0700 directory).
 func SocketPath() (string, error) {
 	dir := os.Getenv("XDG_RUNTIME_DIR")
 	if dir == "" {
@@ -40,6 +43,9 @@ func SocketPath() (string, error) {
 // crashed daemon's leftover and is replaced; one somebody answers on is
 // ErrAlreadyRunning, never stolen.
 func Listen(path string) (net.Listener, error) {
+	if max := maxSocketPath(); len(path) > max {
+		return nil, fmt.Errorf("socket path %s is %d bytes, longer than the %d this OS allows; choose a shorter one with -socket", path, len(path), max)
+	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -57,6 +63,16 @@ func Listen(path string) (net.Listener, error) {
 		return nil, err
 	}
 	return net.Listen("unix", path)
+}
+
+// maxSocketPath is the longest path a Unix socket can bind to: sun_path
+// holds 104 bytes on macOS and the BSDs, 108 on Linux, NUL included. A
+// longer one fails deep in bind(2) with a bare "invalid argument".
+func maxSocketPath() int {
+	if runtime.GOOS == "linux" {
+		return 107
+	}
+	return 103
 }
 
 // Bridge relays an AI client's stdio to the daemon's socket, for clients

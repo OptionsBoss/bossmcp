@@ -73,10 +73,12 @@ func (u *UI) page(name string, data map[string]any) (string, error) {
 	return buf.String(), nil
 }
 
-// Loop runs windows until ctx is done. It must be called from the main
-// goroutine, locked to the main OS thread (cmd/bossmcp's init does that):
-// GTK, and AppKit later, only work from the thread they were initialized
-// on.
+// Loop runs windows until ctx is done. On Linux it must be called from
+// the main goroutine, locked to the main OS thread (cmd/bossmcp's init
+// does that): GTK only works from the thread it was initialized on. On
+// macOS the main thread runs the tray's AppKit loop instead, and Loop is
+// called from another goroutine once that loop is up; glaze then builds
+// and drives each window on the main thread through it.
 func (u *UI) Loop(ctx context.Context) {
 	for {
 		select {

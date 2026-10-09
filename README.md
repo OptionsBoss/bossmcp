@@ -8,14 +8,14 @@ venue accounts. It gives the AI two things:
   glossary, read live from [trumae.tech](https://trumae.tech)'s API.
 - **Hands, with a leash:** read your positions, balances and open orders,
   and place, change or cancel limit orders. **Every action that changes
-  something waits for you to click "Approve" on a desktop notification**,
-  showing a preview first. Without that click, nothing happens.
+  something waits for you to click "Approve"** on a desktop notification
+  (Linux) or a BOSSMCP window (macOS), showing a preview first. Without that click, nothing happens.
 
 Your API keys never leave your machine. They live in the system keychain
 and never reach the AI, the logs or the network, except in the signed
 request to your own venue.
 
-> v0.1: Linux only. Orders go to **Deribit testnet** accounts only.
+> v0.1: Linux and macOS. Orders go to **Deribit testnet** accounts only.
 > Reads work on mainnet accounts too. OKX and Bybit trading come later.
 
 ## Requirements (Linux)
@@ -32,6 +32,17 @@ request to your own venue.
     icon.
 - Network access to `https://trumae.tech` (or your own BOSS site, see
   `-site-url`).
+
+## Requirements (macOS)
+
+- macOS 12 or later, Apple silicon or Intel. WebKit, the Keychain and the
+  menu bar are part of the system; there is nothing else to install.
+- Network access to `https://trumae.tech` (or your own BOSS site).
+
+BOSSMCP lives in the **menu bar** (no Dock icon). Approvals happen in a
+BOSSMCP window that comes to the front, not in a notification: macOS only
+gives notification buttons to signed app bundles, and only keeps them on
+screen if you pick the "Alerts" style.
 
 The binary is pure Go (no cgo) and statically linked. It loads the system
 WebKit at run time and bundles none.
@@ -56,12 +67,21 @@ CGO_ENABLED=0 go build -o ~/.local/bin/bossmcp ./cmd/bossmcp
 
 or `CGO_ENABLED=0 go install github.com/OptionsBoss/bossmcp/cmd/bossmcp@latest`.
 
+On macOS, build from source the same way (there is no release binary
+yet), into a directory of yours such as `~/bin`:
+
+```sh
+mkdir -p ~/bin && CGO_ENABLED=0 go build -o ~/bin/bossmcp ./cmd/bossmcp
+~/bin/bossmcp &
+```
+
 On its first run, BOSSMCP:
 
 - opens the **Accounts** window, so you can add a venue account (see
   below);
-- registers itself to **start at login**. Turn that off from the tray
-  ("Start at login").
+- registers itself to **start at login** (Linux: an XDG autostart entry;
+  macOS: `~/Library/LaunchAgents/tech.trumae.bossmcp.plist`). Turn that
+  off from the tray ("Start at login").
 
 ## Connect your AI
 
@@ -73,7 +93,9 @@ The AI client starts `bossmcp bridge`, which relays to the running daemon.
 claude mcp add bossmcp -- ~/.local/bin/bossmcp bridge
 ```
 
-**Claude Desktop** (`~/.config/Claude/claude_desktop_config.json`):
+**Claude Desktop** (`~/.config/Claude/claude_desktop_config.json`; on
+macOS `~/Library/Application Support/Claude/claude_desktop_config.json`,
+with your own absolute path, e.g. `/Users/you/bin/bossmcp`):
 
 ```json
 {
@@ -388,8 +410,9 @@ through `hedge`.
 
 ## Files
 
-Everything is in `~/.config/bossmcp/` (`$XDG_CONFIG_HOME/bossmcp/`). The
-directory is 0700 and every file is 0600.
+Everything is in `~/.config/bossmcp/` (`$XDG_CONFIG_HOME/bossmcp/`), or
+`~/Library/Application Support/bossmcp/` on macOS. The directory is 0700
+and every file is 0600.
 
 | File | Contents |
 |---|---|
@@ -398,7 +421,9 @@ directory is 0700 and every file is 0600.
 | `prefs.json` | `lang`, `autostart`, `consent_timeout_seconds`, `pause_minutes` |
 
 Credentials are stored in the keychain under service `bossmcp`, user
-`<venue>/<account>`. The socket is `$XDG_RUNTIME_DIR/bossmcp/mcp.sock`.
+`<venue>/<account>` (on macOS, the login keychain; Keychain Access shows
+them). The socket is `$XDG_RUNTIME_DIR/bossmcp/mcp.sock`; on macOS,
+`mcp.sock` in the directory above.
 
 ## Flags
 
@@ -425,6 +450,9 @@ A flag given on the command line overrides `prefs.json`.
   keeps working without it.
 - **Notifications have no buttons.** BOSSMCP falls back to its own
   approval window.
+- **macOS: "socket path … longer than the … this OS allows".** A very
+  long home directory path; start the daemon and the bridge with the same
+  shorter `-socket`, e.g. `-socket /tmp/bossmcp-$USER/mcp.sock`.
 - **`consent_unavailable`.** There is no notification server and no
   display (e.g. over SSH), so BOSSMCP has no way to ask you. It refuses
   rather than act unasked.
@@ -452,8 +480,9 @@ isn't recorded yet, record it from a site running the current API:
 BOSSMCP_FAKESITE_RECORD=https://trumae.tech go test ./...
 ```
 
-The tray and notification tests start a private `dbus-daemon` (package
-`dbus` on Debian/Ubuntu) and skip without one.
+The Linux tray and notification tests start a private `dbus-daemon`
+(package `dbus` on Debian/Ubuntu) and skip without one. CI runs the tests
+on Linux and macOS.
 
 ## License
 

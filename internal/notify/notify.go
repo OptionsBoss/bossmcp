@@ -1,8 +1,10 @@
 // Package notify shows native desktop notifications with action buttons
 // and waits for the user's answer -- the delivery half of BOSSMCP's
 // consent gate (PROMPT.md D12). Linux talks to org.freedesktop.Notifications
-// over D-Bus; macOS and Windows backends come after v0.1 and until then
-// New returns ErrUnsupported.
+// over D-Bus. Elsewhere New returns ErrUnsupported and consent is asked in
+// a BOSSMCP window instead: on macOS, UNUserNotificationCenter only works
+// for a signed .app bundle the user has authorized, and only shows buttons
+// that stay on screen if they chose the "Alerts" style for it.
 package notify
 
 import (

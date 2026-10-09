@@ -8,14 +8,35 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// socketTempDir is a temporary directory short enough to bind a socket
+// in: macOS's per-user $TMPDIR plus t.TempDir's test-named subdirectories
+// easily passes sun_path's 104 bytes.
+func socketTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "bossmcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return dir
+}
+
+func TestListenRejectsAnOverlongPath(t *testing.T) {
+	path := filepath.Join(socketTempDir(t), strings.Repeat("x", 120), "mcp.sock")
+	if _, err := Listen(path); err == nil || !strings.Contains(err.Error(), "-socket") {
+		t.Fatalf("Listen(%d-byte path) = %v, want a clear error", len(path), err)
+	}
+}
+
 func TestListenRefusesALiveDaemonAndReplacesAStaleSocket(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "run", "mcp.sock")
+	path := filepath.Join(socketTempDir(t), "run", "mcp.sock")
 	ln, err := Listen(path)
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +66,7 @@ func TestListenRefusesALiveDaemonAndReplacesAStaleSocket(t *testing.T) {
 func TestBridgeToDaemon(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	path := filepath.Join(t.TempDir(), "mcp.sock")
+	path := filepath.Join(socketTempDir(t), "mcp.sock")
 	ln, err := Listen(path)
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +118,7 @@ func TestBridgeToDaemon(t *testing.T) {
 }
 
 func TestBridgeWithoutDaemonFailsClearly(t *testing.T) {
-	err := Bridge(context.Background(), filepath.Join(t.TempDir(), "none.sock"), nil, io.Discard)
+	err := Bridge(context.Background(), filepath.Join(socketTempDir(t), "none.sock"), nil, io.Discard)
 	if err == nil {
 		t.Fatal("Bridge succeeded with no daemon")
 	}
@@ -106,7 +127,7 @@ func TestBridgeWithoutDaemonFailsClearly(t *testing.T) {
 // The kernel reports our own uid for a connection we make to ourselves --
 // the check Serve applies to every bridge.
 func TestPeerUIDIsTheConnectingUser(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "p.sock")
+	path := filepath.Join(socketTempDir(t), "p.sock")
 	ln, err := Listen(path)
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +146,7 @@ func TestPeerUIDIsTheConnectingUser(t *testing.T) {
 	}
 	defer c.Close()
 	uid, ok := peerUID(c)
-	if runtime.GOOS == "linux" && (!ok || uid != uint32(os.Getuid())) {
+	if (runtime.GOOS == "linux" || runtime.GOOS == "darwin") && (!ok || uid != uint32(os.Getuid())) {
 		t.Fatalf("peerUID = %d, %v; want %d", uid, ok, os.Getuid())
 	}
 }

@@ -1,11 +1,14 @@
-//go:build !linux
+//go:build !linux && !darwin
 
 package sys
 
 import "context"
 
-// RunTray has no backend outside Linux in v0.1 (PROMPT.md §0); macOS and
-// Windows land later behind their own build tags.
+// TrayNeedsMainThread: see tray_darwin.go.
+const TrayNeedsMainThread = false
+
+// RunTray has no backend on this platform yet; Windows lands later behind
+// its own build tag.
 func RunTray(ctx context.Context, cfg TrayConfig) error {
 	return ErrUnsupported
 }

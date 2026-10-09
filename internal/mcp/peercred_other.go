@@ -1,9 +1,9 @@
-//go:build !linux
+//go:build !linux && !darwin
 
 package mcp
 
 import "net"
 
-// peerUID has no implementation outside Linux yet (v0.1 is Linux-only,
-// PROMPT.md §0); the socket directory's permissions still apply.
+// peerUID has no implementation on this platform yet (Windows comes with
+// its own port); the socket directory's permissions still apply.
 func peerUID(net.Conn) (uint32, bool) { return 0, false }

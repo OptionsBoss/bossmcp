@@ -33,6 +33,10 @@ const (
 	nameOwnerSig = "org.freedesktop.DBus.NameOwnerChanged"
 )
 
+// TrayNeedsMainThread: see tray_darwin.go. The D-Bus tray runs on any
+// goroutine, leaving the main thread to GTK's windows.
+const TrayNeedsMainThread = false
+
 // RunTray shows the tray icon on the session bus until ctx is done. A
 // missing tray host (stock GNOME without the AppIndicator extension) is
 // not an error: the item stays exported and registers itself as soon as
@@ -86,6 +90,9 @@ func runTray(ctx context.Context, conn *dbus.Conn, cfg TrayConfig) error {
 
 	if err := register(conn, name); err != nil {
 		slog.Warn("no system tray host yet; icon will appear once one starts", "err", err)
+	}
+	if cfg.OnReady != nil {
+		cfg.OnReady()
 	}
 
 	for {

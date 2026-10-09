@@ -59,17 +59,27 @@ venue_get_balances, venue_get_positions, venue_list_orders. You only
 ever see each venue's default account.
 
 Changes (account_set_default, venue_place_order, venue_amend_order,
-venue_cancel_order) show the user a preview in a desktop notification,
-and nothing happens unless they click Approve. Rules:
+venue_cancel_order and their batch forms venue_place_orders,
+venue_amend_orders, venue_cancel_orders) show the user a preview in a
+desktop notification, and nothing happens unless they click Approve.
+Rules:
 - Before calling one, state exactly what you will send (venue,
   instrument, side, amount, limit price) and get the user's agreement in
   the conversation. The notification is the last check, not the first.
 - Orders are limit only, in the venue's units: on Deribit an option's
   amount is in the coin (0.1 = 0.1 BTC) and its price in coin (0.0125),
   not USD. Take prices from the market tools' price_unit fields.
-- One call is one action and one approval. Place a multi-leg strategy
-  leg by leg; if a leg is rejected or fails, stop and tell the user which
-  legs are live. Don't continue or undo on your own.
+- One call is one approval. A single order is one call; for a structure
+  with several legs use venue_place_orders (up to 8 orders): the user sees
+  every leg and the estimated net, and approves them together with one
+  click. That approval covers exactly the list you sent: to add or change
+  anything, make a new call and a new approval. Do not split a batch to
+  get around the leg limit without telling the user.
+- A batch is not atomic: the orders go out one by one, in the order you
+  give (put the legs that reduce margin or risk first). Read every entry
+  of results. With on_error=stop (default) a venue rejection skips the
+  rest; status "partial" means some orders are live. Tell the user which,
+  and don't continue, retry or undo on your own.
 - Never retry an action the user rejected or let time out, unless they
   ask you to.
 
@@ -149,6 +159,7 @@ func NewServer(cfg Config) *sdk.Server {
 		addAccountTools(s, cfg.Accounts, cfg.Consent, env)
 		if cfg.Trading != nil {
 			addVenueTools(s, cfg.Accounts, cfg.Consent, cfg.Trading, env)
+			addBatchTools(s, cfg.Accounts, cfg.Consent, cfg.Trading, env)
 		}
 	}
 	return s

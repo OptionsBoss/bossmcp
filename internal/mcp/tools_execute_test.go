@@ -24,6 +24,8 @@ type fakeClient struct {
 	amended   []venue.AmendRequest
 	current   venue.Order
 	err       error
+	// failOn makes PlaceOrder reject these instruments.
+	failOn map[string]error
 }
 
 func (f *fakeClient) PlaceOrder(_ context.Context, r venue.OrderRequest) (venue.Order, error) {
@@ -31,6 +33,9 @@ func (f *fakeClient) PlaceOrder(_ context.Context, r venue.OrderRequest) (venue.
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return venue.Order{}, f.err
+	}
+	if err := f.failOn[r.Instrument]; err != nil {
+		return venue.Order{}, err
 	}
 	f.placed = append(f.placed, r)
 	return venue.Order{ID: "1", Instrument: r.Instrument, Side: string(r.Side), State: "open", Price: r.Price, Amount: r.Amount, Label: r.Label}, nil

@@ -29,7 +29,7 @@ func TestPrompts(t *testing.T) {
 	}
 	// The order-placing recipe must carry the conduct rules, not just steps.
 	for _, want := range []string{`"bull call spread" on deribit ETH`, "size 0.1", "bossmcp_status", "market_get_chain", "paper_analyze", "trumae_page_url",
-		"Wait for my explicit go-ahead", "one at a time", "stop immediately"} {
+		"Wait for my explicit go-ahead", "venue_place_orders", "nothing was sent", "Don't retry, continue or undo"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("plan_strategy_orders lacks %q:\n%s", want, txt)
 		}

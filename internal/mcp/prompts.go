@@ -70,7 +70,7 @@ var prompts = []promptDef{
 3. Explain in plain words how the top 2-3 differ (risk shape, what they need the market to do); use trumae_get_strategy or trumae_get_concept for anything I may not know.
 4. If I pick one, run paper_analyze on its legs (strategy set to its slug) and show the result, its signals and its url.
 
-Do not place any order. If I want to trade one, follow plan_strategy_orders' steps: bossmcp_status, a priced plan, my explicit go-ahead in this conversation, then one approval per leg.`, filters), nil
+Do not place any order. If I want to trade one, follow plan_strategy_orders' steps: bossmcp_status, a priced plan, my explicit go-ahead in this conversation, then one approval for all its legs.`, filters), nil
 		},
 	},
 	{
@@ -120,7 +120,7 @@ Read only: do not call venue_place_order, venue_amend_order, venue_cancel_order 
 		prompt: &sdk.Prompt{
 			Name:        "plan_strategy_orders",
 			Title:       "Plan a strategy as orders",
-			Description: "Turn one of BOSS's strategies into concrete limit orders on your default account: a priced plan for you to confirm, then one approval per leg.",
+			Description: "Turn one of BOSS's strategies into concrete limit orders on your default account: a priced plan for you to confirm, then one approval for all its legs.",
 			Arguments: []*sdk.PromptArgument{
 				arg("strategy", "strategy name or slug, e.g. bull call spread", true),
 				arg("venue", "deribit (default)", false),
@@ -145,7 +145,7 @@ Read only: do not call venue_place_order, venue_amend_order, venue_cancel_order 
 3. Pick the expiry with market_list_expiries and the strikes with market_get_chain. Use the price_unit fields for limit prices.
 4. Run paper_analyze on those legs (strategy set to the slug) and show me a table: leg, instrument, side, amount, limit price (in price_unit and USD), plus the net cost or credit, maximum gain, maximum loss, breakevens and probability of profit it reports. Give its url (opens the plan in BOSS's paper trading) and the strategy page url from trumae_page_url. If the account is testnet, say that these prices are mainnet's and testnet's may differ.
 5. Wait for my explicit go-ahead in this conversation. Do not place anything before it.
-6. Then call venue_place_order once per leg, one at a time; I approve each in a desktop notification. If a leg is rejected, times out or fails, stop immediately and tell me which legs are live. Don't continue or undo on your own.`,
+6. Then place all the legs with a single venue_place_orders call (venue_place_order if there is only one leg), the legs that reduce margin or risk first. I approve the whole list once, in a desktop notification that shows every leg. Then read each entry of results: if a leg was rejected or failed, tell me which legs are live. If I reject the list or it times out, nothing was sent. Don't retry, continue or undo on your own.`,
 				a["strategy"], v, ccy, optClause(" for expiry ", a["expiry"]), optClause(", size ", a["size"]), v), nil
 		},
 	},

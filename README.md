@@ -161,6 +161,7 @@ and secret. OKX also needs its passphrase.
 | `venue_get_positions`, `venue_get_balances`, `venue_list_orders` | Read the default account | No |
 | `venue_place_order`, `venue_amend_order` | Limit orders only, with a preview and a "Details" button | **Yes** |
 | `venue_cancel_order` | Cancel an open order | **Yes** |
+| `venue_place_orders`, `venue_cancel_orders`, `venue_amend_orders` | The same, for up to 8 orders at once (every leg of a structure): **one** notification lists them all, with the estimated net cost or credit | **Yes, once for the whole list** |
 
 Content is also available as resources: every strategy and article is
 listed by name (`trumae://strategies/{slug}`, `trumae://articles/{group}/{slug}`),
@@ -185,7 +186,7 @@ list them; Claude Code, for instance, shows them as slash commands named
 | `find_opportunities` | `direction?`, `currency?`, `venue?`, `max_dte?`, `lang?` | Runs the scanner for a market view, tabulates the best-ranked structures with links, explains how the top ones differ, and paper-simulates the one you pick. Never places orders |
 | `explain_strategy` | `strategy`, `lang?` | Explains a strategy from BOSS's content: when to use it, legs, risk and reward. Never touches your account |
 | `review_account` | `venue?` | Summarizes balances, positions and open orders, and flags anything that needs attention. Read only |
-| `plan_strategy_orders` | `strategy`, `venue?`, `currency?`, `expiry?`, `size?` | Turns a strategy into concrete, priced limit orders, waits for your go-ahead in the chat, then places them one leg at a time, one approval each |
+| `plan_strategy_orders` | `strategy`, `venue?`, `currency?`, `expiry?`, `size?` | Turns a strategy into concrete, priced limit orders, waits for your go-ahead in the chat, then places all the legs in one batch, with a single approval |
 
 Order sizes and prices are in **the venue's own units**. On Deribit, an
 option's amount is in the coin (`0.1` = 0.1 BTC) and its price is in coin
@@ -298,10 +299,17 @@ shows the order being cancelled. One approval covers exactly one action.
    limit price (in BTC and USD), plus the spread's net cost, maximum gain
    and loss, and breakevens. It reminds you these are mainnet prices and
    testnet's may differ. Then it **waits for your go-ahead**.
-5. It calls `venue_place_order` once per leg, and you get **one
-   notification per leg**, one after the other, never an "approve all".
-   If you reject the second leg, the AI stops, tells you the first is
-   live, and doesn't undo it on its own.
+5. It calls `venue_place_orders` once, with every leg. You get **one
+   notification** that lists them all, with the estimated net cost or
+   credit of the structure (fees included); **Details** shows each leg's
+   full preview. One click on **Approve** covers exactly that list,
+   nothing else, and anything short of it (reject, dismiss, timeout)
+   sends none of them.
+6. The legs are then sent one by one, in the order the AI gave. The venue
+   has no all-or-nothing order, so if one is rejected (a wrong tick size,
+   say) the AI stops by default, the rest are not sent, and it tells you
+   which legs are live. It doesn't undo them on its own: cancelling is a
+   new action, with its own approval.
 
 ### 7. Find structures for a market view
 
@@ -340,7 +348,7 @@ perpetual or future, or rolls to later expiries. Each one comes with its
 trades, cost and the position it leaves. The efficient ones come first:
 nothing else beats them on cost, max loss and probability of profit at
 once. Nothing is traded. If you then want one, the AI places it with
-`venue_place_order`, one approval per leg.
+`venue_place_orders`, one approval for the whole list.
 
 Every paper answer carries a `url`. It opens that exact position in the
 BOSS site's paper trading page, imported into your browser, with live
@@ -392,7 +400,9 @@ through `hedge`.
   at hand.
 - **Consent is fail-closed.** Reject, dismiss, no answer before the timeout
   (30 s by default), or no way to ask: each of these means nothing is
-  sent. Prompts come one at a time, and there is never an "approve all".
+  sent. Prompts come one at a time, and there is never an "approve all":
+  a batch prompt shows its whole list of orders (at most 8) and its
+  approval covers exactly that list.
   The consent window doesn't steal focus, and its Approve button ignores
   clicks during its first second.
 - **Pause AI** in the tray cuts the AI off completely for an hour (or

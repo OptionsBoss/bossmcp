@@ -149,6 +149,24 @@ func venueErr(err error) error {
 	return err
 }
 
+// validateLeg is the check every new order gets, alone or in a batch,
+// before anyone is asked anything.
+func validateLeg(instrument, side string, amount, price float64, tif string) *Error {
+	if side != string(venue.Buy) && side != string(venue.Sell) {
+		return invalidArgument("side must be buy or sell")
+	}
+	if !validNumber(amount) || !validNumber(price) {
+		return invalidArgument("amount and price must be positive numbers")
+	}
+	if instrument == "" || strings.ContainsAny(instrument, " \t\n") {
+		return invalidArgument("instrument must be a venue instrument name")
+	}
+	if tif != "" && !slices.Contains(venue.TimesInForce, tif) {
+		return invalidArgument("time_in_force must be one of %s", strings.Join(venue.TimesInForce, ", "))
+	}
+	return nil
+}
+
 func validNumber(f float64) bool { return f > 0 && !math.IsInf(f, 0) && !math.IsNaN(f) }
 
 type edits = map[string]func(*jsonschema.Schema)
@@ -225,17 +243,8 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			if in.OrderType != "" && in.OrderType != "limit" {
 				return nil, orderOut{}, invalidArgument("only limit orders are supported")
 			}
-			if in.Side != string(venue.Buy) && in.Side != string(venue.Sell) {
-				return nil, orderOut{}, invalidArgument("side must be buy or sell")
-			}
-			if !validNumber(in.Amount) || !validNumber(in.Price) {
-				return nil, orderOut{}, invalidArgument("amount and price must be positive numbers")
-			}
-			if in.Instrument == "" || strings.ContainsAny(in.Instrument, " \t\n") {
-				return nil, orderOut{}, invalidArgument("instrument must be a venue instrument name")
-			}
-			if in.TimeInForce != "" && !slices.Contains(venue.TimesInForce, in.TimeInForce) {
-				return nil, orderOut{}, invalidArgument("time_in_force must be one of %s", strings.Join(venue.TimesInForce, ", "))
+			if err := validateLeg(in.Instrument, in.Side, in.Amount, in.Price, in.TimeInForce); err != nil {
+				return nil, orderOut{}, err
 			}
 			ss, err := t.open(accounts, in.Venue, true)
 			if err != nil {

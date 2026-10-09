@@ -43,6 +43,14 @@ for t in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do GOOS=${t%/*} GOA
   all mean "no" (`consent_timeout`, `consent_denied`,
   `consent_unavailable`). There is no "approve all" and no
   auto-approval; don't add one. Pause (tray) refuses every tool.
+  The batch tools (`venue_place_orders`, `venue_cancel_orders`,
+  `venue_amend_orders`, `internal/mcp/tools_batch.go`) are not an
+  exception: one prompt shows a *closed list* of at most `MaxBatch`
+  actions in full, and one Approve covers exactly that list. Nothing can
+  be added to an approval, no approval outlives its call, and anything
+  short of Approve sends none of them. After approval the actions go out
+  one by one in the order given (no venue has an atomic batch), each
+  result is reported, and a failure is never undone automatically.
 - **Orders: limit only, testnet only** unless the user turned on
   `-allow-mainnet-orders`. Deribit is the only trading venue so far; OKX
   and Bybit are read-only (`venue_unsupported` for orders).

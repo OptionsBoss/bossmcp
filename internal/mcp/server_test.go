@@ -255,6 +255,10 @@ func TestSchemasCarryEnumsAndBounds(t *testing.T) {
 		place["amount"]["exclusiveMinimum"] != 0.0 || fmt.Sprint(place["venue"]["enum"]) != "[deribit okx bybit]" {
 		t.Fatalf("venue_place_order schema = %v", place)
 	}
+	batch := props["venue_place_orders"]
+	if batch["orders"]["maxItems"] != float64(MaxBatch) || batch["orders"]["minItems"] != 1.0 || fmt.Sprint(batch["on_error"]["enum"]) != "[stop continue]" {
+		t.Fatalf("venue_place_orders schema = %v", batch)
+	}
 	if fmt.Sprint(props["trumae_get_strategy"]["lang"]["enum"]) != "[en es pt]" {
 		t.Fatalf("lang enum missing: %v", props["trumae_get_strategy"]["lang"])
 	}

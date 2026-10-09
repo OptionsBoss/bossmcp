@@ -23,6 +23,7 @@ func TestPauseBlocksEverything(t *testing.T) {
 		"account_list_accounts":  nil,
 		"venue_get_balances":     {"venue": "deribit"},
 		"venue_place_order":      buyArgs,
+		"venue_place_orders":     batchArgs(legs("BTC-27JUN25-90000-C")),
 	} {
 		if code := callErr(t, f.cs, name, args); code != CodePaused {
 			t.Errorf("%s while paused: %q", name, code)

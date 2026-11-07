@@ -25,7 +25,9 @@ for t in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64 windows/amd64; do GOO
   godbus, the macOS menu bar is crgimenes/native/tray (AppKit via purego),
   the keychain is zalando/go-keyring. Every target in the loop
   above must keep compiling.
-- **The site is reached only through its public `/api/v1`.** The contract
+- **The site is reached only through its public API** -- `/api/v2`,
+  carrying the user's BOSS pass, or `/api/v1` when the site predates v2
+  (`internal/site` falls back once and stays there). The contract
   (paths, JSON types, conventions) is
   [github.com/OptionsBoss/boss-api](https://github.com/OptionsBoss/boss-api),
   imported as `api`. Never vendor or copy site code, never read Redis,
@@ -34,6 +36,12 @@ for t in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64 windows/amd64; do GOO
   you need that the API lacks is a change to boss-api first (add, tag,
   `go get github.com/OptionsBoss/boss-api@vX.Y.Z`); the site only adds
   fields, so code must tolerate older sites missing new ones.
+- **The BOSS pass is a credential too**: keychain only
+  (`secrets.SetPass`), sent only as the site's `Authorization` header,
+  never in a tool result, log or audit line. New orders need a valid Pro
+  + MCP pass (`mcp.Membership`, judged by the site's `/api/v2/pass`);
+  cancelling and amending never do -- nobody gets stuck in a position
+  because a pass ran out. Don't gate those.
 - **Credentials live only in the OS keychain** (`internal/secrets`). Never
   in files, flags, environment, logs, audit lines, tool output, errors or
   tests' golden data. The AI never sees a secret; it names an account as

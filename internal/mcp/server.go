@@ -26,8 +26,9 @@ strategies for crypto venues (Deribit, OKX, Bybit), and, behind the
 user's explicit approval, to the user's own venue accounts.
 
 Start with bossmcp_status when a task may trade: it says which venues
-can trade, through which default account, on which networks, and
-whether the BOSS site is reachable.
+can trade, through which default account, on which networks, whether
+the BOSS site is reachable, and the user's BOSS pass (plan, expiry,
+today's quota).
 
 Learn: trumae_search or trumae_list_strategies, then trumae_get_strategy.
 trumae_get_concept and trumae_get_glossary explain terms. Content tools
@@ -98,6 +99,14 @@ Errors are JSON {code, message}:
   order...); the message says why.
 - site_unavailable: the BOSS site didn't answer. Content and market
   tools need it; account and order tools don't.
+- pass_required, pass_expired, pass_invalid, plan_required: this needs a
+  valid BOSS Pro + MCP pass (market_scan, paper_analyze and
+  paper_suggest_adjustments always do; placing orders does too).
+  quota_exceeded: today's API quota is used up; the message says when it
+  starts over. In all five, tell the user what the message says, where
+  to get a pass, and that they add it from the BOSSMCP tray (BOSS
+  pass…). Don't retry until they have; cancelling and amending orders
+  never need a pass.
 
 The content is educational, not investment advice.`
 

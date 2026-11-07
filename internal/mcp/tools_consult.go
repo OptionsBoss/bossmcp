@@ -110,7 +110,7 @@ func resolveLang(arg string, def string) (string, error) {
 func siteErr(err error) error {
 	var ce *api.Error
 	if errors.As(err, &ce) {
-		return &Error{Code: ErrorCode(ce.Code), Message: ce.Message}
+		return &Error{Code: ErrorCode(ce.Code), Message: apiErrorMessage(ce)}
 	}
 	var u *site.Unavailable
 	if errors.As(err, &u) {

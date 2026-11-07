@@ -30,6 +30,17 @@ type statusOut struct {
 	SiteURL               string        `json:"site_url"`
 	SiteReachable         bool          `json:"site_reachable" jsonschema:"content and market tools need the site; account and order tools don't"`
 	SiteError             string        `json:"site_error,omitempty"`
+	Pass                  *statusPass   `json:"pass,omitempty" jsonschema:"the user's BOSS pass, as the site sees it; absent when none is set"`
+	PassError             string        `json:"pass_error,omitempty" jsonschema:"why the pass isn't usable (none set, expired, invalid); scan, paper analysis and new orders need a Pro + MCP pass"`
+}
+
+type statusPass struct {
+	Plan       string `json:"plan" jsonschema:"pro_mcp unlocks everything; pro is the site plan and counts as no pass here"`
+	Founder    bool   `json:"founder,omitempty"`
+	Expires    string `json:"expires"`
+	QuotaLimit int    `json:"quota_limit"`
+	QuotaUsed  int    `json:"quota_used"`
+	ResetAt    string `json:"reset_at"`
 }
 
 func addStatusTool(s *sdk.Server, cfg Config, env *toolEnv) {
@@ -71,6 +82,13 @@ func addStatusTool(s *sdk.Server, cfg Config, env *toolEnv) {
 					out.SiteError = siteErr(err).Error()
 				} else {
 					out.SiteReachable = true
+					st, err := cfg.Site.PassStatus(pctx, "")
+					if err != nil {
+						out.PassError = siteErr(err).Error()
+					} else {
+						out.Pass = &statusPass{Plan: st.Plan, Founder: st.Founder, Expires: st.Expires.UTC().Format("2006-01-02"),
+							QuotaLimit: st.QuotaLimit, QuotaUsed: st.QuotaUsed, ResetAt: st.ResetAt.UTC().Format(time.RFC3339)}
+					}
 				}
 			}
 			return nil, out, nil

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>{{t "pass.title"}}</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --fg: #1a1a1a; --muted: #666; --line: #ddd; --accent: #1f6feb; --danger: #c62828; --ok: #2e7d32; --gold: #8a6512; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1e1e1e; --fg: #eee; --muted: #aaa; --line: #3a3a3a; --accent: #4c8dff; --danger: #ef6b6b; --ok: #7bc47f; --gold: #e0b75a; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px 24px; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 16px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; }
+  .state { font-weight: 600; margin: 0 0 6px; }
+  .state.ok { color: var(--ok); } .state.bad { color: var(--danger); }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+  dt { color: var(--muted); } dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .founder { color: var(--gold); font-weight: 600; }
+  textarea { width: 100%; font: 12px ui-monospace, monospace; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--fg); resize: vertical; word-break: break-all; }
+  .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  button { font: inherit; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .msg { margin: 8px 0 0; } .msg.bad { color: var(--danger); } .msg.ok { color: var(--ok); }
+  .checkout { margin-top: 10px; color: var(--muted); }
+  .checkout code { user-select: all; color: var(--fg); }
+</style>
+</head>
+<body data-i18n="{{.I18N}}">
+<h1>{{t "pass.heading"}}</h1>
+<p class="lead">{{t "pass.lead"}}</p>
+
+<div class="card" id="status"></div>
+
+<label for="token"><strong>{{t "pass.paste"}}</strong></label>
+<textarea id="token" rows="4" spellcheck="false" autocomplete="off" placeholder="v4.public.…"></textarea>
+<div class="row">
+  <button type="button" class="primary" id="save">{{t "pass.save"}}</button>
+  <button type="button" id="clear">{{t "pass.clear"}}</button>
+</div>
+<p class="msg" id="msg" role="status"></p>
+<p class="checkout" id="checkout" hidden>{{t "pass.get"}} <code id="checkout-url"></code></p>
+
+<script>
+const T = JSON.parse(document.body.dataset.i18n);
+const tf = (k, ...a) => { let i = 0; return (T[k] || k).replace(/%[sd]/g, () => a[i++]); };
+const box = document.getElementById('status');
+
+function dl(rows) {
+  const d = document.createElement('dl');
+  for (const [k, v, cls] of rows) {
+    const dt = document.createElement('dt'); dt.textContent = k;
+    const dd = document.createElement('dd'); dd.textContent = v; if (cls) dd.className = cls;
+    d.append(dt, dd);
+  }
+  return d;
+}
+
+function render(v) {
+  box.replaceChildren();
+  const p = document.createElement('p');
+  p.className = 'state';
+  if (!v.set) {
+    p.textContent = T['pass.none'];
+  } else if (v.error) {
+    p.className += ' bad';
+    p.textContent = T['pass.err.' + v.error] || tf('pass.err.other', v.error);
+  } else {
+    p.className += v.plan === 'pro_mcp' ? ' ok' : ' bad';
+    p.textContent = v.plan === 'pro_mcp' ? T['pass.active'] : T['pass.proOnly'];
+  }
+  box.append(p);
+  if (v.set && !v.error) {
+    const rows = [[T['pass.plan'], T['pass.plan.' + v.plan] || v.plan], [T['pass.expires'], v.expires]];
+    if (v.quota_limit > 0) rows.push([T['pass.quota'], tf('pass.quotaValue', v.quota_used, v.quota_limit, v.reset_at)]);
+    if (v.founder) rows.push(['', T['pass.founder'], 'founder']);
+    box.append(dl(rows));
+  }
+  document.getElementById('checkout').hidden = !v.checkout;
+  document.getElementById('checkout-url').textContent = v.checkout || '';
+}
+
+function say(text, ok) { const m = document.getElementById('msg'); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'bad'); }
+
+document.getElementById('save').addEventListener('click', async () => {
+  const tok = document.getElementById('token').value.trim();
+  if (!tok) return;
+  try {
+    const v = await bossPassSave(tok);
+    if (!v.set) { say(T['pass.rejected'], false); render(v); return; }
+    document.getElementById('token').value = '';
+    say(v.error === 'offline' ? T['pass.savedOffline'] : T['pass.saved'], true);
+    render(v);
+  } catch (e) { say(String(e), false); }
+});
+document.getElementById('clear').addEventListener('click', async () => {
+  try { render(await bossPassClear()); say(T['pass.cleared'], true); } catch (e) { say(String(e), false); }
+});
+bossPassStatus().then(render);
+</script>
+</body>
+</html>

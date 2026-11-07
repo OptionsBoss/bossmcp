@@ -268,7 +268,8 @@ func TestSchemasCarryEnumsAndBounds(t *testing.T) {
 func TestInstructionsExplainEveryErrorCode(t *testing.T) {
 	for _, c := range []ErrorCode{CodeNotFound, CodeInvalidArgument, CodeConsentDenied, CodeConsentTimeout,
 		CodeConsentUnavailable, CodePaused, CodeNoAccount, CodeMainnetDisabled, CodeVenueUnsupported,
-		CodeVenueError, CodeSiteUnavailable} {
+		CodeVenueError, CodeSiteUnavailable, CodePassRequired, CodePassExpired, CodePassInvalid, CodePlanRequired,
+		CodeQuotaExceeded} {
 		if !strings.Contains(instructions, string(c)) {
 			t.Errorf("instructions don't mention %q", c)
 		}

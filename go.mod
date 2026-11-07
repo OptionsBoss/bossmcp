@@ -23,5 +23,3 @@ require (
 	golang.org/x/oauth2 v0.35.0 // indirect
 	golang.org/x/tools v0.49.0 // indirect
 )
-
-replace github.com/OptionsBoss/boss-api => ../boss-api

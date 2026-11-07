@@ -224,6 +224,9 @@ func addBatchTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 				reqs[i] = venue.OrderRequest{Instrument: o.Instrument, Side: venue.Side(o.Side), Amount: o.Amount,
 					Price: o.Price, PostOnly: o.PostOnly, TimeInForce: o.TimeInForce}
 			}
+			if err := t.requirePass(ctx); err != nil {
+				return nil, batchOut{}, err
+			}
 			ss, err := t.open(accounts, in.Venue, true)
 			if err != nil {
 				return nil, batchOut{}, err

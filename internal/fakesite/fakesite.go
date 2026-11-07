@@ -54,10 +54,21 @@ type Site struct {
 	Analysis api.PaperAnalysis
 	Adjust   api.PaperAdjustments
 
+	// Pass, when set, is the one pass /api/v2 accepts, as Plan (default
+	// pro_mcp); premium endpoints and /api/v2/pass then need it, and the
+	// rest is served either way, as the real site does. Checkout is what
+	// its 402s point to.
+	Pass, Plan, Checkout string
+	// NoV2 makes the site an old deploy: /api/v2 answers the site's HTML
+	// 404, as before v2 existed.
+	NoV2 bool
+
 	t        testing.TB
 	srv      *httptest.Server
 	mu       sync.Mutex
 	requests []*url.URL
+	// auth is each request's Authorization header, by request.
+	auth []string
 }
 
 // New starts a fake site for the test's lifetime.
@@ -72,6 +83,8 @@ func New(t testing.TB) *Site {
 func (s *Site) URL() string { return s.srv.URL }
 
 // Requests returns the query of every request made to path, oldest first.
+// A v2 request counts under its v1 path ("/api/v1/scan"): the versions
+// serve the same thing.
 func (s *Site) Requests(path string) []url.Values {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -84,12 +97,43 @@ func (s *Site) Requests(path string) []url.Values {
 	return out
 }
 
+// Auths returns the Authorization header of every v2 request, oldest
+// first ("" when none was sent).
+func (s *Site) Auths() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.auth...)
+}
+
 func (s *Site) serve(w http.ResponseWriter, r *http.Request) {
+	v2 := strings.HasPrefix(r.URL.Path, api.PrefixV2)
+	if v2 && s.NoV2 {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(404)
+		w.Write([]byte("<!doctype html><title>Not found</title>"))
+		return
+	}
+	if v2 {
+		// Served as the v1 path from here on, recordings included.
+		u := *r.URL
+		u.Path = api.Prefix + strings.TrimPrefix(r.URL.Path, api.PrefixV2)
+		if r.URL.RawPath != "" {
+			u.RawPath = api.Prefix + strings.TrimPrefix(r.URL.RawPath, api.PrefixV2)
+		}
+		r = r.Clone(r.Context())
+		r.URL = &u
+	}
 	s.mu.Lock()
 	s.requests = append(s.requests, r.URL)
+	if v2 {
+		s.auth = append(s.auth, r.Header.Get("Authorization"))
+	}
 	s.mu.Unlock()
 	q := r.URL.Query()
 	path := strings.TrimPrefix(r.URL.Path, api.Prefix)
+	if v2 && !s.passGate(w, r, path) {
+		return
+	}
 	if l := q.Get("lang"); l != "" && !slices.Contains(api.Langs, l) {
 		writeJSON(w, 400, api.Error{Code: api.CodeInvalidArgument, Message: "unsupported lang"})
 		return
@@ -245,6 +289,40 @@ func (s *Site) chain(w http.ResponseWriter, exchange, currency, d string) {
 // The key is the path as sent, still escaped: a glossary term like
 // "Capped / Uncapped" travels as %2F, and decoding it would both change
 // the key and break the real site's {term} route when recording.
+// passGate plays /api/v2's pass rules when Pass is set; it reports
+// whether the request goes on to the endpoint.
+func (s *Site) passGate(w http.ResponseWriter, r *http.Request, path string) bool {
+	if s.Pass == "" {
+		if path == "pass" {
+			writeJSON(w, 402, api.Error{Code: api.CodePassRequired, Message: "send a pass", Checkout: s.Checkout})
+			return false
+		}
+		return true
+	}
+	plan := cmp.Or(s.Plan, api.PlanProMCP)
+	auth := r.Header.Get("Authorization")
+	sent := auth != ""
+	valid := auth == "Bearer "+s.Pass
+	switch {
+	case sent && !valid:
+		writeJSON(w, 401, api.Error{Code: api.CodePassInvalid, Message: "not a pass this site accepts"})
+		return false
+	case path == "pass" && !sent:
+		writeJSON(w, 402, api.Error{Code: api.CodePassRequired, Message: "send a pass", Checkout: s.Checkout})
+		return false
+	case path == "pass":
+		writeJSON(w, 200, api.PassStatus{Plan: plan, Expires: time.Now().AddDate(0, 1, 0).UTC(), QuotaLimit: 20000, QuotaUsed: 1})
+		return false
+	case api.ClassOf(path) == api.ClassPremium && !sent:
+		writeJSON(w, 402, api.Error{Code: api.CodePassRequired, Message: "/" + path + " needs a BOSS Pro + MCP pass", Checkout: s.Checkout})
+		return false
+	case api.ClassOf(path) == api.ClassPremium && plan != api.PlanProMCP:
+		writeJSON(w, 403, api.Error{Code: api.CodePlanRequired, Message: "needs Pro + MCP", Checkout: s.Checkout})
+		return false
+	}
+	return true
+}
+
 func (s *Site) content(w http.ResponseWriter, r *http.Request) {
 	key := r.URL.EscapedPath()
 	if q := r.URL.Query().Encode(); q != "" {

@@ -1,5 +1,6 @@
 // Package site is BOSSMCP's client for BOSS's read-only JSON API
-// (/api/v1 on trumae.tech, internal/api): every strategy text, article,
+// (/api/v2 on trumae.tech, with the user's BOSS pass when one is set;
+// /api/v1 on a site that predates v2): every strategy text, article,
 // glossary entry and the quote behind an order preview come from the
 // published site, so BOSSMCP always answers with what the site says now
 // and needs no Redis, no ingest and no content compiled in.
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	api "github.com/OptionsBoss/boss-api"
@@ -42,9 +44,28 @@ type Client struct {
 	base string
 	http *http.Client
 	now  func() time.Time
+	// pass returns the user's BOSS pass ("" for none); nil, none.
+	pass func() string
+	// legacy is set once the site turns out to have no /api/v2 (a
+	// deploy older than it): from then on every call uses /api/v1,
+	// without a pass, as BOSSMCP did before passes existed.
+	legacy atomic.Bool
 
-	mu    sync.Mutex
-	cache map[string]cached
+	mu       sync.Mutex
+	cache    map[string]cached
+	checkout string
+}
+
+// SetPassSource sets where the client gets the pass it sends to
+// /api/v2. It is asked on every call, so a pass set or removed while the
+// daemon runs takes effect without a restart.
+func (c *Client) SetPassSource(f func() string) { c.pass = f }
+
+func (c *Client) currentPass() string {
+	if c.pass == nil {
+		return ""
+	}
+	return c.pass()
 }
 
 type cached struct {
@@ -62,7 +83,19 @@ func New(base string) *Client {
 }
 
 func (c *Client) get(ctx context.Context, path string, q url.Values, out any, cache bool) error {
-	u := c.base + api.Prefix + path
+	return c.getWith(ctx, path, q, out, cache, c.currentPass())
+}
+
+// getWith is one API call sending token (none if empty). Content is
+// cached by URL alone: it is the same with or without a pass, and a
+// cache hit costs no quota.
+func (c *Client) getWith(ctx context.Context, path string, q url.Values, out any, cache bool, token string) error {
+	legacy := c.legacy.Load()
+	prefix := api.PrefixV2
+	if legacy {
+		prefix = api.Prefix
+	}
+	u := c.base + prefix + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
 	}
@@ -80,6 +113,9 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any, ca
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "bossmcp")
+	if token != "" && !legacy {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return &Unavailable{Err: err}
@@ -96,8 +132,14 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any, ca
 		}
 		if resp.StatusCode == http.StatusNotFound {
 			// The site's styled HTML 404, not the API's JSON one: this
-			// deploy predates /api/v1.
-			return &Unavailable{Err: fmt.Errorf("%s has no %s API (site deployed before it existed?)", c.base, api.Prefix)}
+			// deploy predates the version asked for. No v2: fall back
+			// to v1 for good (passes don't exist there); no v1 either:
+			// nothing to talk to.
+			if !legacy && path != "pass" {
+				c.legacy.Store(true)
+				return c.getWith(ctx, path, q, out, cache, token)
+			}
+			return &Unavailable{Err: fmt.Errorf("%s has no %s API (site deployed before it existed?)", c.base, prefix)}
 		}
 		return &Unavailable{Err: fmt.Errorf("%s: HTTP %s", path, resp.Status)}
 	}
@@ -200,6 +242,53 @@ func (c *Client) Chain(ctx context.Context, exchange, currency, date string) (ap
 
 // URL is the site this client reads.
 func (c *Client) URL() string { return c.base }
+
+// ErrNoV2 means the site predates /api/v2, so it knows no pass.
+var ErrNoV2 = errors.New("this BOSS site predates /api/v2 and BOSS passes")
+
+// PassStatus asks the site what token is (the configured pass if token
+// is empty) and how much of today's quota it has used. Without a pass
+// the site answers pass_required, as an *api.Error.
+func (c *Client) PassStatus(ctx context.Context, token string) (api.PassStatus, error) {
+	if c.legacy.Load() {
+		return api.PassStatus{}, ErrNoV2
+	}
+	if token == "" {
+		token = c.currentPass()
+	}
+	var out api.PassStatus
+	err := c.getWith(ctx, "pass", nil, &out, false, token)
+	var u *Unavailable
+	if errors.As(err, &u) && strings.Contains(u.Error(), "has no "+api.PrefixV2) {
+		return out, ErrNoV2
+	}
+	return out, err
+}
+
+// Checkout is where the site sells passes, from its own pass_required
+// answer (BOSSMCP doesn't hardcode it); "" if the site doesn't say.
+func (c *Client) Checkout(ctx context.Context) string {
+	c.mu.Lock()
+	if c.checkout != "" {
+		defer c.mu.Unlock()
+		return c.checkout
+	}
+	c.mu.Unlock()
+	if c.legacy.Load() {
+		return ""
+	}
+	// Asked without a pass on purpose: that answer always names it.
+	var st api.PassStatus
+	err := c.getWith(ctx, "pass", nil, &st, false, "")
+	var ce *api.Error
+	if errors.As(err, &ce) && ce.Checkout != "" {
+		c.mu.Lock()
+		c.checkout = ce.Checkout
+		c.mu.Unlock()
+		return ce.Checkout
+	}
+	return ""
+}
 
 // PaperInput is the position a paper call prices: Position (the site's
 // paper format, from an earlier analysis) or Legs to price as if opened

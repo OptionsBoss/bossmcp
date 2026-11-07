@@ -11,6 +11,8 @@
 //	bossmcp          the daemon: tray icon + MCP server on a local socket
 //	bossmcp bridge   what an MCP client launches: relays its stdio to the
 //	                 daemon's socket (PROMPT.md §0)
+//	bossmcp pass set|show|clear
+//	                 the BOSS pass (also in the tray: BOSS pass…)
 //
 // It lives in its own Go module (bossmcp/go.mod) so nothing it ever links
 // in -- D-Bus now, a keyring and authenticated venue clients later --
@@ -56,6 +58,13 @@ func init() { runtime.LockOSThread() }
 
 func main() {
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "pass" {
+		if err := runPassCmd(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "bossmcp pass:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	cmd := "daemon"
 	if len(args) > 0 && args[0] == "bridge" {
 		cmd, args = "bridge", args[1:]
@@ -68,7 +77,7 @@ func main() {
 	if cmd == "daemon" {
 		fs.StringVar(&o.lang, "lang", "en", "UI language and default content language: en, es or pt (overrides prefs.json)")
 		fs.DurationVar(&o.consentTimeout, "consent-timeout", mcp.DefaultConsentTimeout, "how long a consent prompt waits for an answer before it counts as a no (overrides prefs.json)")
-		fs.StringVar(&o.siteURL, "site-url", site.DefaultURL, "the BOSS site whose /api/v1 serves every piece of content and the quotes behind order previews")
+		fs.StringVar(&o.siteURL, "site-url", site.DefaultURL, "the BOSS site whose API (/api/v2 with your pass; /api/v1 on older sites) serves every piece of content and the quotes behind order previews")
 		fs.BoolVar(&o.allowMainnet, "allow-mainnet-orders", false, "let order tools act on mainnet accounts (off: orders only go to testnet accounts; reads work on both)")
 	}
 	fs.Parse(args)
@@ -194,10 +203,12 @@ func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, o da
 		slog.Warn("orders on MAINNET accounts are enabled (-allow-mainnet-orders)")
 	}
 	boss := site.New(o.siteURL)
+	passes := newPassManager(boss) // every site call now carries the pass
 	trading := &mcp.Trading{
 		Quotes:             boss,
 		AllowMainnetOrders: o.allowMainnet,
 		NewClient:          venue.NewClient,
+		Membership:         &mcp.Membership{Site: boss},
 	}
 
 	ln, err := mcp.Listen(socket)
@@ -231,6 +242,7 @@ func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, o da
 		Menu: []sys.MenuItem{
 			{Label: text.T(lang, "tray.accounts"), OnClick: open("accounts", func() error { return windows.OpenAccounts(ctx, accounts) })},
 			{Label: text.T(lang, "tray.history"), OnClick: open("history", func() error { return windows.OpenHistory(ctx, auditPath) })},
+			{Label: text.T(lang, "tray.pass"), OnClick: open("pass", func() error { return windows.OpenPass(ctx, passes) })},
 			{
 				LabelFunc: func() string {
 					if until, paused := pause.Until(); paused {

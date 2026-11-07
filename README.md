@@ -145,6 +145,25 @@ and secret. OKX also needs its passphrase.
   and uses each venue's default account, by name and network, never its
   credential.
 
+## BOSS pass
+
+Learning content and market data are free, under a daily quota. The
+scanner (`market_scan`), paper analysis (`paper_analyze`,
+`paper_suggest_adjustments`) and placing orders need a **BOSS Pro + MCP
+pass**, bought with USDC at the checkout the BOSS site links to; no
+account or e-mail. Add it from the tray icon (**BOSS pass…**: paste it,
+see the plan, the expiry and today's quota) or in a terminal:
+
+```sh
+bossmcp pass set     # paste the pass; the site checks it before it is kept
+bossmcp pass show
+bossmcp pass clear
+```
+
+The pass lives in the system keychain, like venue keys, and goes to the
+BOSS site with every API call. Cancelling and amending orders never need
+it: an expired pass can't leave you stuck in a position.
+
 ## What the AI can do
 
 | Tool | What it does | Asks you first? |
@@ -447,6 +466,7 @@ bossmcp [flags]               the daemon
   -log-level info
 
 bossmcp bridge [-socket PATH] what an MCP client launches
+bossmcp pass set|show|clear [-site-url URL]   the BOSS pass
 ```
 
 A flag given on the command line overrides `prefs.json`.
@@ -456,6 +476,10 @@ A flag given on the command line overrides `prefs.json`.
 - **`site_unavailable`.** The BOSS site didn't answer, or the site you
   point at predates its `/api/v1`. Content tools need the site; account
   and order tools don't, except for price previews.
+- **`pass_required`, `plan_required`, `pass_expired`, `pass_invalid`.**
+  That tool needs a BOSS Pro + MCP pass (see [BOSS pass](#boss-pass)).
+  **`quota_exceeded`:** today's free API quota is used up; it starts over
+  at midnight UTC, or add a pass.
 - **No tray icon on GNOME.** Install the AppIndicator extension. BOSSMCP
   keeps working without it.
 - **Notifications have no buttons.** BOSSMCP falls back to its own
@@ -469,7 +493,9 @@ A flag given on the command line overrides `prefs.json`.
 
 ## Development
 
-BOSSMCP reads the BOSS site only through its public `/api/v1`, whose types
+BOSSMCP reads the BOSS site only through its public API -- `/api/v2`
+with the pass, or `/api/v1` on a site older than v2 (`internal/site`
+switches by itself) -- whose types
 and conventions live in [OptionsBoss/boss-api](https://github.com/OptionsBoss/boss-api).
 A newer site may add fields; it never changes or removes them.
 

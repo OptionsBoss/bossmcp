@@ -41,6 +41,19 @@ type Trading struct {
 	AllowMainnetOrders bool
 	// NewClient builds an authenticated client; tests swap in a fake.
 	NewClient func(venueName string, network secrets.Network, cred secrets.Credential) (venue.Client, error)
+	// Membership, when set, must pass before a new order goes out
+	// (venue_place_order, venue_place_orders). Cancelling and amending
+	// never ask: nobody should be unable to get out of a position
+	// because a pass ran out.
+	Membership *Membership
+}
+
+// requirePass is the order tools' first step.
+func (t *Trading) requirePass(ctx context.Context) error {
+	if t.Membership == nil {
+		return nil
+	}
+	return t.Membership.Check(ctx)
 }
 
 type venueIn struct {
@@ -244,6 +257,9 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 				return nil, orderOut{}, invalidArgument("only limit orders are supported")
 			}
 			if err := validateLeg(in.Instrument, in.Side, in.Amount, in.Price, in.TimeInForce); err != nil {
+				return nil, orderOut{}, err
+			}
+			if err := t.requirePass(ctx); err != nil {
 				return nil, orderOut{}, err
 			}
 			ss, err := t.open(accounts, in.Venue, true)

@@ -3,7 +3,7 @@ module github.com/OptionsBoss/bossmcp
 go 1.27.1
 
 require (
-	github.com/OptionsBoss/boss-api v0.1.0
+	github.com/OptionsBoss/boss-api v0.2.0
 	github.com/crgimenes/glaze v0.0.76
 	github.com/crgimenes/native v0.1.16
 	github.com/esiqveland/notify v0.14.0
@@ -23,3 +23,5 @@ require (
 	golang.org/x/oauth2 v0.35.0 // indirect
 	golang.org/x/tools v0.49.0 // indirect
 )
+
+replace github.com/OptionsBoss/boss-api => ../boss-api

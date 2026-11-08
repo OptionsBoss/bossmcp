@@ -178,6 +178,7 @@ it: an expired pass can't leave you stuck in a position.
 | `account_list_accounts` | Your default account per venue | No |
 | `account_set_default` | Switch a venue's default account | **Yes** |
 | `venue_get_positions`, `venue_get_balances`, `venue_list_orders` | Read the default account | No |
+| `venue_get_trades`, `venue_get_settlements` | Trade history of the default account on **Deribit, OKX and Bybit**: fills (price, size, fee, maker/taker, the venue's realized P&L per fill where it reports one) and option expiries/exercises, in a window of up to 90 days, newest first. For P&L and post-mortems | No |
 | `venue_place_order`, `venue_amend_order` | Limit orders only, with a preview and a "Details" button | **Yes** |
 | `venue_cancel_order` | Cancel an open order | **Yes** |
 | `venue_place_orders`, `venue_cancel_orders`, `venue_amend_orders` | The same, for up to 8 orders at once (every leg of a structure): **one** notification lists them all, with the estimated net cost or credit | **Yes, once for the whole list** |

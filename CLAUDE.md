@@ -62,7 +62,10 @@ for t in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64 windows/amd64; do GOO
   result is reported, and a failure is never undone automatically.
 - **Orders: limit only, testnet only** unless the user turned on
   `-allow-mainnet-orders`. Deribit is the only trading venue so far; OKX
-  and Bybit are read-only (`venue_unsupported` for orders).
+  and Bybit are read-only (`venue_unsupported` for orders). History
+  (`venue_get_trades`, `venue_get_settlements`, `internal/venue/history.go`)
+  is the exception: all three venues have a signed, read-only `History`
+  reader, separate from `Client`. Fees are normalized to positive = paid.
 - **Every tool call is audited** (`internal/mcp/audit.go`, JSONL), with
   arguments but never secrets. Register tools with `addTool`, which also
   audits, honours pause and appends the disclaimer.

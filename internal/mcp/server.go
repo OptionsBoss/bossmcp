@@ -56,8 +56,12 @@ strategy page on a venue/expiry/strike, the scanner with filters, a
 dashboard. Offer the link whenever a chart or table would help the user.
 
 Account, read-only, no approval: account_list_accounts,
-venue_get_balances, venue_get_positions, venue_list_orders. You only
-ever see each venue's default account.
+venue_get_balances, venue_get_positions, venue_list_orders, and the
+history of what the account did, on all three venues: venue_get_trades
+(fills, with fees and the venue's realized P&L per fill where it gives
+one) and venue_get_settlements (expiries and exercises). Realized P&L
+over a period is the two together. You only ever see each venue's
+default account.
 
 Changes (account_set_default, venue_place_order, venue_amend_order,
 venue_cancel_order and their batch forms venue_place_orders,
@@ -169,6 +173,7 @@ func NewServer(cfg Config) *sdk.Server {
 		if cfg.Trading != nil {
 			addVenueTools(s, cfg.Accounts, cfg.Consent, cfg.Trading, env)
 			addBatchTools(s, cfg.Accounts, cfg.Consent, cfg.Trading, env)
+			addHistoryTools(s, cfg.Accounts, cfg.Trading, env)
 		}
 	}
 	return s

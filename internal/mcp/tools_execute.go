@@ -41,6 +41,9 @@ type Trading struct {
 	AllowMainnetOrders bool
 	// NewClient builds an authenticated client; tests swap in a fake.
 	NewClient func(venueName string, network secrets.Network, cred secrets.Credential) (venue.Client, error)
+	// NewHistory builds the read-only history reader (venue_get_trades,
+	// venue_get_settlements); nil means venue.NewHistory. Tests swap it.
+	NewHistory func(venueName string, network secrets.Network, cred secrets.Credential) (venue.History, error)
 	// Membership, when set, must pass before a new order goes out
 	// (venue_place_order, venue_place_orders). Cancelling and amending
 	// never ask: nobody should be unable to get out of a position
@@ -122,25 +125,9 @@ func (s session) account() accountOut {
 }
 
 func (t *Trading) open(accounts *secrets.Store, venueName string, mutating bool) (session, error) {
-	if !slices.Contains(secrets.Venues, venueName) {
-		return session{}, invalidArgument("unknown venue %q: use deribit, okx or bybit", venueName)
-	}
-	var acc secrets.Account
-	found := false
-	for _, a := range accounts.Defaults() {
-		if a.Venue == venueName {
-			acc, found = a, true
-		}
-	}
-	if !found {
-		return session{}, &Error{Code: CodeNoAccount, Message: fmt.Sprintf("no %s account is set up in BOSSMCP; the user adds one from the tray icon (Contas…)", venueNames[venueName])}
-	}
-	if mutating && acc.Network == secrets.Mainnet && !t.AllowMainnetOrders {
-		return session{}, &Error{Code: CodeMainnetDisabled, Message: "this BOSSMCP version only sends orders to testnet accounts; the default " + venueNames[venueName] + " account is mainnet"}
-	}
-	cred, err := secrets.GetCredential(acc.Venue, acc.Name)
+	acc, cred, err := t.resolve(accounts, venueName, mutating)
 	if err != nil {
-		return session{}, fmt.Errorf("reading the %s credential from the OS keychain: %w", venueNames[venueName], err)
+		return session{}, err
 	}
 	c, err := t.NewClient(acc.Venue, acc.Network, cred)
 	if errors.Is(err, venue.ErrUnsupported) {
@@ -150,6 +137,33 @@ func (t *Trading) open(accounts *secrets.Store, venueName string, mutating bool)
 		return session{}, err
 	}
 	return session{acc: acc, client: c}, nil
+}
+
+// resolve is open's first half: the venue's default account and its
+// credential from the keychain, fetched only once the call is otherwise
+// valid.
+func (t *Trading) resolve(accounts *secrets.Store, venueName string, mutating bool) (secrets.Account, secrets.Credential, error) {
+	if !slices.Contains(secrets.Venues, venueName) {
+		return secrets.Account{}, secrets.Credential{}, invalidArgument("unknown venue %q: use deribit, okx or bybit", venueName)
+	}
+	var acc secrets.Account
+	found := false
+	for _, a := range accounts.Defaults() {
+		if a.Venue == venueName {
+			acc, found = a, true
+		}
+	}
+	if !found {
+		return secrets.Account{}, secrets.Credential{}, &Error{Code: CodeNoAccount, Message: fmt.Sprintf("no %s account is set up in BOSSMCP; the user adds one from the tray icon (Contas…)", venueNames[venueName])}
+	}
+	if mutating && acc.Network == secrets.Mainnet && !t.AllowMainnetOrders {
+		return secrets.Account{}, secrets.Credential{}, &Error{Code: CodeMainnetDisabled, Message: "this BOSSMCP version only sends orders to testnet accounts; the default " + venueNames[venueName] + " account is mainnet"}
+	}
+	cred, err := secrets.GetCredential(acc.Venue, acc.Name)
+	if err != nil {
+		return secrets.Account{}, secrets.Credential{}, fmt.Errorf("reading the %s credential from the OS keychain: %w", venueNames[venueName], err)
+	}
+	return acc, cred, nil
 }
 
 // venueErr turns a venue's rejection into a structured tool error the AI

@@ -15,10 +15,11 @@ Your API keys never leave your machine. They live in the system keychain
 and never reach the AI, the logs or the network, except in the signed
 request to your own venue.
 
-> Linux and macOS. Orders go to **Deribit** options, on testnet or
-> **mainnet (real money)** accounts: the account you set as default
-> decides, and every approval says which. OKX and Bybit trading come
-> later.
+> Linux and macOS. Orders go to options on **Deribit, OKX and Bybit**,
+> on testnet or **mainnet (real money)** accounts: the account you set as
+> default decides, and every approval says which. Deribit's order path
+> has been tried on testnet; OKX's and Bybit's are tested only against
+> simulated venues so far -- try them with a demo/testnet account first.
 
 ## Requirements (Linux)
 
@@ -142,7 +143,9 @@ and secret. OKX also needs its passphrase.
 
 - Create the key with **read and trade permissions only. Never enable
   withdrawals.** For Deribit testnet: test.deribit.com → Account → API,
-  scopes `trade:read_write` and `account:read`.
+  scopes `trade:read_write` and `account:read`. For OKX, a **Testnet**
+  account is a demo-trading key (OKX → Demo trading → API); for Bybit, a
+  key from testnet.bybit.com. Bybit orders need a unified trading account.
 - The first account on a venue becomes its **default**. The AI only sees
   and uses each venue's default account, by name and network, never its
   credential.
@@ -176,7 +179,7 @@ it: an expired pass can't leave you stuck in a position.
 | `trumae_page_url` | A link to the BOSS site page that shows it live, already set up: a strategy page on a venue, expiry and strike, the scanner with filters, a dashboard, an article. Content, market and paper answers also carry their own `url` | No |
 | `paper_analyze` | BOSS's paper trading analysis of a structure: P&L if closed now, Greeks, max profit/loss, breakevens, probability of profit, margin, and **signals** (tested short leg, high margin use, gamma near expiry, most of the profit captured). Hypothetical legs, a real position with its fills, or an earlier result. Its `url` opens it in the site's paper trading | No (simulation) |
 | `paper_suggest_adjustments` | Prices the alternatives, adjustments (close or move a leg, add a wing, convert into a strategy, delta-hedge) or rolls to later expiries, against keeping and closing: trades, cost and the position each leaves | No (simulation) |
-| `market_list_markets`, `market_list_expiries`, `market_get_chain`, `market_get_quote` | Live market structure from the BOSS site: venues and underlyings, expiry dates, an expiry's chain around the money, one instrument's book. Prices come in the unit an order takes (BTC on Deribit) and in USD. This is **mainnet** data | No |
+| `market_list_markets`, `market_list_expiries`, `market_get_chain`, `market_get_quote` | Live market structure from the BOSS site: venues and underlyings, expiry dates, an expiry's chain around the money, one instrument's book. Prices come in the unit an order takes (BTC on Deribit and OKX, USDC/USDT on Bybit) and in USD. This is **mainnet** data | No |
 | `account_list_accounts` | Your default account per venue | No |
 | `account_set_default` | Switch a venue's default account | **Yes** |
 | `venue_get_positions`, `venue_get_balances`, `venue_list_orders` | Read the default account | No |
@@ -210,9 +213,18 @@ list them; Claude Code, for instance, shows them as slash commands named
 | `review_account` | `venue?` | Summarizes balances, positions and open orders, and flags anything that needs attention. Read only |
 | `plan_strategy_orders` | `strategy`, `venue?`, `currency?`, `expiry?`, `size?` | Turns a strategy into concrete, priced limit orders, waits for your go-ahead in the chat, then places all the legs in one batch, with a single approval |
 
-Order sizes and prices are in **the venue's own units**. On Deribit, an
-option's amount is in the coin (`0.1` = 0.1 BTC) and its price is in coin
-per coin (`0.0125`), not USD.
+An order's amount is always in **the underlying coin** (`0.1` = 0.1 BTC),
+on every venue: BOSSMCP converts to and from OKX's contracts (0.01 BTC
+each on BTC-USD, so OKX amounts are multiples of that). The price is in
+the venue's unit: coin per coin on Deribit and OKX (`0.0125`, not USD),
+USDC or USDT on Bybit.
+
+| | Deribit | OKX | Bybit |
+|---|---|---|---|
+| Time in force | GTC, good-til-day, FOK, IOC | GTC, FOK, IOC | GTC, FOK, IOC |
+| Post-only | any | only with GTC | only with GTC |
+| Amend changes post-only | yes | no | no |
+| Cancel/amend take effect | at once | shortly after (`cancel_requested`) | shortly after (`cancel_requested`) |
 
 ## Examples
 
@@ -287,7 +299,7 @@ includes BOSS's live book, whether the limit crosses it, the premium,
 the estimated fee and the total in USD.
 
 - Click **Approve** and the order goes to Deribit. The AI gets the venue's
-  answer back: `order_id`, `state: "open"`, and `label: "bossmcp-…"`, the
+  answer back: `order_id`, `state: "open"`, and `label: "bossmcp…"`, the
   same id as the History entry.
 - Click **Reject**, dismiss the notification, or let it time out, and the
   AI gets `consent_denied` or `consent_timeout`. Nothing was sent.
@@ -432,7 +444,8 @@ through `hedge`.
 - **History…** in the tray shows every tool call: what was asked, with
   what parameters, and what you decided. It's `audit.log`, append-only.
   The AI cannot read it. Each order sent carries the label
-  `bossmcp-<consent id>`, which matches its history entry.
+  `bossmcp<consent id>` (a batch's legs add `n1`, `n2`…), which matches
+  its history entry.
 - The AI talks to BOSSMCP over a Unix socket in a private directory, and
   the daemon checks with the kernel that every connection comes from your
   own user. BOSSMCP opens **no network port**.

@@ -22,8 +22,7 @@ import (
 	"github.com/OptionsBoss/bossmcp/internal/secrets"
 )
 
-// ErrUnsupported is returned for a venue whose trading adapter doesn't
-// exist yet (OKX and Bybit come after Deribit, PROMPT.md §0).
+// ErrUnsupported is returned for a venue BOSSMCP has no adapter for.
 var ErrUnsupported = errors.New("trading on this venue is not supported yet")
 
 // Side of an order.
@@ -34,14 +33,15 @@ const (
 	Sell Side = "sell"
 )
 
-// TimeInForce values, in Deribit's spelling, which the other adapters will
-// map from.
+// TimeInForce values, in Deribit's spelling, which the other adapters map
+// from (CheckOrder says which each one takes).
 var TimesInForce = []string{"good_til_cancelled", "good_til_day", "fill_or_kill", "immediate_or_cancel"}
 
-// OrderRequest is a limit order (PROMPT.md §0: limit only). Amount and
-// Price are in the venue's own units for the instrument: on Deribit's
-// inverse options, Amount is in the underlying coin (0.1 = 0.1 BTC) and
-// Price is in the coin per 1 coin of underlying (0.0125 BTC).
+// OrderRequest is a limit order (PROMPT.md §0: limit only). Amount is in
+// the underlying coin on every venue (0.1 = 0.1 BTC; the OKX adapter
+// converts to and from its contracts), Price in the venue's price unit
+// (PriceUnit): coin per 1 coin of underlying on Deribit's and OKX's
+// inverse options (0.0125 BTC), USDC or USDT on Bybit's.
 type OrderRequest struct {
 	Instrument  string
 	Side        Side
@@ -117,18 +117,71 @@ type Client interface {
 	PriceUnit(instrument string) string
 }
 
+// Prechecker is a Client that can tell, before the user is asked, that
+// the venue would refuse an order as it stands (OKX: a size that isn't a
+// whole number of contracts). It may ask the venue (public data only) but
+// never changes anything. A *Error from it is the order's fault; any
+// other error is the venue's.
+type Prechecker interface {
+	Precheck(ctx context.Context, r OrderRequest) error
+}
+
 // NewClient builds the client for an account. The credential is the
 // caller's to fetch from the keychain at the moment it's needed and drop
 // afterwards; Client keeps it only for its own lifetime.
 func NewClient(venueName string, network secrets.Network, cred secrets.Credential) (Client, error) {
-	if !TradingSupported(venueName) {
-		return nil, ErrUnsupported
+	switch venueName {
+	case "deribit":
+		return newDeribit(deribitBase[network], cred), nil
+	case "okx":
+		return newOKX(okxBase, network == secrets.Testnet, cred), nil
+	case "bybit":
+		return newBybit(bybitBase[network], cred), nil
 	}
-	return newDeribit(deribitBase[network], cred), nil
+	return nil, ErrUnsupported
 }
 
 // TradingSupported reports whether venueName has an authenticated adapter.
-func TradingSupported(venueName string) bool { return venueName == "deribit" }
+func TradingSupported(venueName string) bool {
+	return venueName == "deribit" || venueName == "okx" || venueName == "bybit"
+}
+
+// CheckOrder is what a venue would refuse in an order before it's sent,
+// knowable without asking it: checked before the user is asked anything.
+// Deribit takes every time in force; OKX and Bybit have no good-til-day,
+// and their post-only is a time in force of its own, so it can't be
+// combined with fill-or-kill or immediate-or-cancel.
+func CheckOrder(venueName string, r OrderRequest) error {
+	if venueName == "deribit" {
+		return nil
+	}
+	switch r.TimeInForce {
+	case "good_til_day":
+		return fmt.Errorf("%s has no good_til_day; use good_til_cancelled, fill_or_kill or immediate_or_cancel", venueName)
+	case "fill_or_kill", "immediate_or_cancel":
+		if r.PostOnly {
+			return fmt.Errorf("on %s an order can't be both post_only and %s", venueName, r.TimeInForce)
+		}
+	}
+	return nil
+}
+
+// AmendsPostOnly reports whether amending an order can turn its post-only
+// on or off: Deribit's edit can, OKX's and Bybit's amend can't (cancel
+// and place it again instead).
+func AmendsPostOnly(venueName string) bool { return venueName == "deribit" }
+
+// OrderLabel is the label BOSSMCP gives an order, tying it on the venue's
+// side to the consent that approved it (its audit.log entry): leg 0 for a
+// single order, 1.. for a batch's. Letters and digits only, at most 32
+// characters, so every venue takes it as it is (OKX's clOrdId allows
+// nothing else).
+func OrderLabel(consentID string, leg int) string {
+	if leg == 0 {
+		return "bossmcp" + consentID
+	}
+	return "bossmcp" + consentID + "n" + strconv.Itoa(leg)
+}
 
 // Error is a venue's own rejection of a request (bad tick size, not
 // enough funds, unknown order...), passed through to the AI with the
@@ -162,14 +215,33 @@ func (n *num) UnmarshalJSON(b []byte) error {
 }
 
 // PriceUnit is the unit an instrument's order price is quoted in on a
-// venue, or "" where BOSSMCP doesn't know it yet (venues without a
-// trading adapter) -- callers then show USD only rather than guess.
+// venue, or "" where BOSSMCP doesn't know it -- callers then show USD
+// only rather than guess. OKX's options are coin-margined and priced in
+// the coin, like Deribit's inverse ones; Bybit's in their settlement
+// stablecoin (USDC, or the one the symbol ends in).
 // Deribit's inverse options ("BTC-27JUN25-100000-C") are priced in their
 // coin, its inverse futures and perpetuals ("BTC-PERPETUAL",
 // "BTC-27JUN25") in USD, and everything linear ("BTC_USDC-...") in its
 // quote currency.
 func PriceUnit(venueName, instrument string) string {
-	if venueName != "deribit" {
+	switch venueName {
+	case "okx":
+		// "BTC-USD-250627-100000-C": coin-margined, priced in the coin.
+		p := strings.Split(instrument, "-")
+		if len(p) < 2 || !IsOption(instrument) {
+			return ""
+		}
+		if p[1] == "USD" {
+			return p[0]
+		}
+		return p[1]
+	case "bybit":
+		if !IsOption(instrument) {
+			return ""
+		}
+		return bybitQuote(instrument)
+	case "deribit":
+	default:
 		return ""
 	}
 	coin, _, _ := strings.Cut(instrument, "-")
@@ -188,6 +260,10 @@ func PriceUnit(venueName, instrument string) string {
 // BOSSMCP only trades options: a future's or a perpetual's size and price
 // are in other units, which neither the tools nor the preview speak.
 func IsOption(instrument string) bool {
+	// Bybit names an option's settlement coin last when it isn't USDC.
+	for _, settle := range []string{"-USDT", "-USDC"} {
+		instrument = strings.TrimSuffix(instrument, settle)
+	}
 	parts := strings.Split(instrument, "-")
 	last := parts[len(parts)-1]
 	return len(parts) >= 4 && (last == "C" || last == "P")

@@ -71,10 +71,19 @@ Rules:
 - Before calling one, state exactly what you will send (venue,
   instrument, side, amount, limit price) and get the user's agreement in
   the conversation. The notification is the last check, not the first.
-- Orders are limit only, on options only (no futures or perpetuals), in
-  the venue's units: on Deribit an option's amount is in the coin (0.1 =
-  0.1 BTC) and its price in coin (0.0125), not USD. Take prices from the
-  market tools' price_unit fields.
+- Orders are limit only, on options only (no futures or perpetuals), on
+  Deribit, OKX and Bybit. An order's amount is always in the underlying
+  coin (0.1 = 0.1 BTC). Its price is in the market tools' price_unit:
+  coin per coin on Deribit and OKX (0.0125 BTC, not USD), USDC or USDT on
+  Bybit. OKX trades whole contracts (BTC-USD: 0.01 BTC each), so its
+  amounts are multiples of that; an amount that isn't comes back as
+  invalid_argument before the user is asked.
+- OKX and Bybit have no good_til_day, can't combine post_only with
+  fill_or_kill or immediate_or_cancel, and can't turn post-only on or off
+  in an open order (cancel and place a new one instead). Their cancels
+  and amendments are acknowledged before they take effect: a cancelled
+  order may come back as state cancel_requested; check venue_list_orders
+  before telling the user it is gone.
 - Orders go to the account's own network, testnet or MAINNET (real
   money); bossmcp_status and every account field say which. Say which in
   the conversation before asking for agreement.
@@ -102,7 +111,7 @@ Errors are JSON {code, message}:
 - paused: the user paused AI access. Stop until they resume it.
 - no_account: no account set up for that venue; the user adds one from
   the BOSSMCP tray icon.
-- venue_unsupported: no trading on that venue yet (only Deribit).
+- venue_unsupported: BOSSMCP has no trading adapter for that venue.
 - venue_error: the venue rejected the request (tick size, funds, unknown
   order...); the message says why. Nothing changed.
 - outcome_unknown: the request was sent but the venue never answered

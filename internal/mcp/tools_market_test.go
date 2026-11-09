@@ -116,7 +116,7 @@ func TestStatus(t *testing.T) {
 		}
 	}
 	if !deribit.TradingSupported || deribit.DefaultAccount == nil || deribit.DefaultAccount.AccountName != "main" ||
-		okx.TradingSupported || okx.DefaultAccount != nil {
+		!okx.TradingSupported || okx.DefaultAccount != nil {
 		t.Fatalf("venues = %+v", st.Venues)
 	}
 

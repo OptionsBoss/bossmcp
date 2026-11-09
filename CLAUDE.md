@@ -65,11 +65,15 @@ for t in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64 windows/amd64; do GOO
   mainnet -- the prompt always says which. Amending keeps the order's
   post-only unless the call sets it. A request the venue never answered
   is `outcome_unknown` (`venue.UncertainError`), never a plain failure:
-  it may have been carried out. Deribit is the only trading venue so far; OKX
-  and Bybit are read-only (`venue_unsupported` for orders). History
-  (`venue_get_trades`, `venue_get_settlements`, `internal/venue/history.go`)
-  is the exception: all three venues have a signed, read-only `History`
-  reader, separate from `Client`. Fees are normalized to positive = paid.
+  it may have been carried out. All three venues trade
+  (`internal/venue/{deribit,okx_trade,bybit_trade}.go`). An order's amount
+  is the underlying coin everywhere (the OKX adapter converts its
+  contracts); a venue rule knowable before asking is checked before
+  consent (`venue.CheckOrder`, `AmendsPostOnly`, the `Prechecker` a
+  client may implement). Labels are `venue.OrderLabel`: alphanumeric,
+  at most 32 (OKX's clOrdId). History (`venue_get_trades`,
+  `venue_get_settlements`, `internal/venue/history.go`) is a separate,
+  read-only `History` reader. Fees are normalized to positive = paid.
 - **Every tool call is audited** (`internal/mcp/audit.go`, JSONL), with
   arguments but never secrets. Register tools with `addTool`, which also
   audits, honours pause and appends the disclaimer.

@@ -38,20 +38,20 @@ const (
 type legIn struct {
 	Instrument  string  `json:"instrument" jsonschema:"venue option name, e.g. BTC-27JUN25-100000-C (options only: no futures or perpetuals)"`
 	Side        string  `json:"side" jsonschema:"buy or sell"`
-	Amount      float64 `json:"amount" jsonschema:"order size in the venue's unit; Deribit options: underlying coin, e.g. 0.1 = 0.1 BTC"`
-	Price       float64 `json:"price" jsonschema:"limit price in the venue's unit; Deribit BTC/ETH options: coin per coin, e.g. 0.0125 (not USD)"`
+	Amount      float64 `json:"amount" jsonschema:"order size in the underlying coin on every venue, e.g. 0.1 = 0.1 BTC (OKX's contracts are converted)"`
+	Price       float64 `json:"price" jsonschema:"limit price in the market tools' price_unit: coin per coin on Deribit and OKX (e.g. 0.0125 BTC, not USD), USDC or USDT on Bybit"`
 	PostOnly    bool    `json:"post_only,omitempty" jsonschema:"reject instead of taking liquidity; default false"`
 	TimeInForce string  `json:"time_in_force,omitempty" jsonschema:"good_til_cancelled (default), good_til_day, fill_or_kill or immediate_or_cancel"`
 }
 
 type placeBatchIn struct {
-	Venue   string  `json:"venue" jsonschema:"deribit"`
+	Venue   string  `json:"venue" jsonschema:"deribit, okx or bybit"`
 	Orders  []legIn `json:"orders" jsonschema:"the limit orders to place, in the order they are sent; the user approves them all at once"`
 	OnError string  `json:"on_error,omitempty" jsonschema:"stop (default): after a venue rejection, send no further orders; continue: send the rest anyway"`
 }
 
 type cancelBatchIn struct {
-	Venue    string   `json:"venue" jsonschema:"deribit"`
+	Venue    string   `json:"venue" jsonschema:"deribit, okx or bybit"`
 	OrderIDs []string `json:"order_ids" jsonschema:"open orders to cancel; the user approves them all at once"`
 	OnError  string   `json:"on_error,omitempty" jsonschema:"stop (default) or continue"`
 }
@@ -64,7 +64,7 @@ type amendLegIn struct {
 }
 
 type amendBatchIn struct {
-	Venue      string       `json:"venue" jsonschema:"deribit"`
+	Venue      string       `json:"venue" jsonschema:"deribit, okx or bybit"`
 	Amendments []amendLegIn `json:"amendments" jsonschema:"changes to open orders; the user approves them all at once"`
 	OnError    string       `json:"on_error,omitempty" jsonschema:"stop (default) or continue"`
 }
@@ -153,7 +153,7 @@ func (b batchRun) run(ctx context.Context, p Prompt) (batchOut, error) {
 			out.Results = append(out.Results, batchLegOut{Index: i, Skipped: true})
 			continue
 		}
-		r := b.do(ctx, i, fmt.Sprintf("bossmcp-%s-%d", id, i+1))
+		r := b.do(ctx, i, venue.OrderLabel(id, i+1))
 		r.Index = i
 		out.Results = append(out.Results, r)
 		b.logLeg(i, id, r)
@@ -209,7 +209,7 @@ func addBatchTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 		InputSchema: schemaFor[placeBatchIn](batchEdits("orders", 1, MaxBatch, edits{
 			"side": oneOf("buy", "sell"), "time_in_force": oneOf(venue.TimesInForce...), "amount": positive, "price": positive,
 		}, nil)),
-		Description: "Place several limit orders on options, e.g. every leg of an options structure, on the venue's default account: " + limits + " Prices and sizes are in the venue's units (Deribit options: coin, not USD)."},
+		Description: "Place several limit orders on options, e.g. every leg of an options structure, on the venue's default account: " + limits + " Sizes are in the underlying coin; prices in the market tools' price_unit (Deribit and OKX: coin, not USD; Bybit: USDC/USDT)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in placeBatchIn) (*sdk.CallToolResult, batchOut, error) {
 			if err := checkBatchSize(len(in.Orders), "orders"); err != nil {
 				return nil, batchOut{}, err
@@ -224,6 +224,9 @@ func addBatchTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 				}
 				reqs[i] = venue.OrderRequest{Instrument: o.Instrument, Side: venue.Side(o.Side), Amount: o.Amount,
 					Price: o.Price, PostOnly: o.PostOnly, TimeInForce: o.TimeInForce}
+				if err := venue.CheckOrder(in.Venue, reqs[i]); err != nil {
+					return nil, batchOut{}, invalidArgument("orders[%d]: %s", i, err)
+				}
 			}
 			if err := t.requirePass(ctx); err != nil {
 				return nil, batchOut{}, err
@@ -231,6 +234,14 @@ func addBatchTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			ss, err := t.open(accounts, in.Venue)
 			if err != nil {
 				return nil, batchOut{}, err
+			}
+			for i, r := range reqs {
+				if err := precheck(ctx, ss, r); err != nil {
+					if e, ok := err.(*Error); ok {
+						return nil, batchOut{}, invalidArgument("orders[%d]: %s", i, e.Message)
+					}
+					return nil, batchOut{}, err
+				}
 			}
 			now := time.Now()
 			pvs := make([]venue.Preview, len(reqs))
@@ -351,6 +362,9 @@ func addBatchTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			for i, o := range cur {
 				a := in.Amendments[i]
 				reqs[i] = venue.AmendRequest{OrderID: o.ID, Amount: o.Amount, Price: o.Price, PostOnly: amendPostOnly(o, a.PostOnly)}
+				if err := checkPostOnlyChange(ss.acc.Venue, o, reqs[i].PostOnly); err != nil {
+					return nil, batchOut{}, invalidArgument("amendments[%d]: %s", i, err.(*Error).Message)
+				}
 				if a.Amount != 0 {
 					reqs[i].Amount = a.Amount
 				}
@@ -359,6 +373,12 @@ func addBatchTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 				}
 				unit := ss.client.PriceUnit(o.Instrument)
 				next := venue.OrderRequest{Instrument: o.Instrument, Side: venue.Side(o.Side), Amount: reqs[i].Amount, Price: reqs[i].Price, PostOnly: reqs[i].PostOnly}
+				if err := precheck(ctx, ss, next); err != nil {
+					if e, ok := err.(*Error); ok {
+						return nil, batchOut{}, invalidArgument("amendments[%d]: %s", i, e.Message)
+					}
+					return nil, batchOut{}, err
+				}
 				pv := venue.BuildPreview(ctx, t.Quotes, ss.acc.Venue, ss.acc.Network, next, unit, now)
 				line := text.F(lang, "batch.amend.line", o.ID, describeOrder(lang, o, unit), fmtAmount(reqs[i].Amount), fmtPrice(reqs[i].Price, unit))
 				if c := postOnlyChange(lang, o.PostOnly, reqs[i].PostOnly); c != "" {

@@ -39,7 +39,7 @@ func TestPlaceBatchApprovedOnce(t *testing.T) {
 		t.Fatalf("out = %+v, placed %d", out, len(f.client.placed))
 	}
 	for i, r := range f.client.placed {
-		if want := "bossmcp-" + out.ConsentID + "-" + string(rune('1'+i)); r.Label != want {
+		if want := "bossmcp" + out.ConsentID + "n" + string(rune('1'+i)); r.Label != want {
 			t.Errorf("leg %d label %q, want %q", i, r.Label, want)
 		}
 	}

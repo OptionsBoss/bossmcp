@@ -122,7 +122,7 @@ func TestPlaceOrderApproved(t *testing.T) {
 	}
 	e := f.entries(t)
 	last := e[len(e)-1]
-	if last.Decision != DecisionApproved || r.Label != "bossmcp-"+last.ConsentID {
+	if last.Decision != DecisionApproved || r.Label != "bossmcp"+last.ConsentID {
 		t.Fatalf("label %q not tied to audit consent id %q", r.Label, last.ConsentID)
 	}
 	if out.Account.AccountName != "main" || out.Preview == nil || out.Preview.Market != nil {
@@ -242,14 +242,14 @@ func TestOutcomeUnknown(t *testing.T) {
 	}
 	var e Error
 	json.Unmarshal([]byte(toolText(res)), &e)
-	if e.Code != CodeOutcomeUnknown || !strings.Contains(e.Message, "label bossmcp-") || !strings.Contains(e.Message, "venue_get_trades") {
+	if e.Code != CodeOutcomeUnknown || !strings.Contains(e.Message, "label bossmcp") || !strings.Contains(e.Message, "venue_get_trades") {
 		t.Fatalf("error = %+v", e)
 	}
 
 	var out batchOut
 	call(t, f.cs, "venue_place_orders", batchArgs(legs("BTC-27JUN25-90000-C", "BTC-27JUN25-95000-C")), &out)
 	if out.Status != "none_sent" || out.Results[0].Error.Code != CodeOutcomeUnknown || !out.Results[1].Skipped ||
-		!strings.Contains(out.Results[0].Error.Message, "-1 ") {
+		!strings.Contains(out.Results[0].Error.Message, "n1 ") {
 		t.Fatalf("batch: %+v", out)
 	}
 }
@@ -361,5 +361,43 @@ func TestPromptLanguage(t *testing.T) {
 				t.Errorf("%s prompt lacks %q:\n%s\n%s", lang, w, p.Title, p.Body)
 			}
 		}
+	}
+}
+
+// precheckClient is a venue whose adapter can refuse an order up front
+// (OKX's whole-contract sizes).
+type precheckClient struct {
+	*fakeClient
+	err error
+}
+
+func (p precheckClient) Precheck(context.Context, venue.OrderRequest) error { return p.err }
+
+// What a venue would refuse is refused before the user is asked: the
+// adapter's precheck, a time in force it lacks, a post-only change its
+// amend can't make.
+func TestVenueRulesRefusedBeforeConsent(t *testing.T) {
+	f := newTradingFixture(t, approve)
+	f.trading.NewClient = func(string, secrets.Network, secrets.Credential) (venue.Client, error) {
+		return precheckClient{f.client, &venue.Error{Venue: "okx", Code: "size", Message: "use a multiple of 0.01 coin"}}, nil
+	}
+	callInvalid(t, f.cs, "venue_place_order", buyArgs)
+	callInvalid(t, f.cs, "venue_place_orders", batchArgs(legs(inst)))
+	callInvalid(t, f.cs, "venue_amend_order", map[string]any{"venue": "deribit", "order_id": "77", "amount": 0.015})
+
+	f.trading.NewClient = func(string, secrets.Network, secrets.Credential) (venue.Client, error) { return f.client, nil }
+	gtd := map[string]any{"venue": "bybit", "instrument": inst, "side": "buy", "amount": 0.5, "price": 1250, "time_in_force": "good_til_day"}
+	callInvalid(t, f.cs, "venue_place_order", gtd)
+	f.client.current.PostOnly = true
+	callInvalid(t, f.cs, "venue_amend_order", map[string]any{"venue": "bybit", "order_id": "77", "price": 1300, "post_only": false})
+	callInvalid(t, f.cs, "venue_amend_orders", map[string]any{"venue": "bybit", "amendments": []map[string]any{{"order_id": "77", "price": 1300, "post_only": false}}})
+	if len(f.notifier.asked) != 0 || len(f.client.placed)+len(f.client.amended) != 0 {
+		t.Fatalf("a refused order reached consent (%d) or the venue", len(f.notifier.asked))
+	}
+	// Leaving post_only out keeps it, which Bybit can do.
+	var out orderOut
+	call(t, f.cs, "venue_amend_order", map[string]any{"venue": "bybit", "order_id": "77", "price": 1300}, &out)
+	if len(f.client.amended) != 1 || !f.client.amended[0].PostOnly {
+		t.Fatalf("amended = %+v", f.client.amended)
 	}
 }

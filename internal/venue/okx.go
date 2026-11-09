@@ -1,6 +1,7 @@
 package venue
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -17,11 +18,12 @@ import (
 	"github.com/OptionsBoss/bossmcp/internal/secrets"
 )
 
-// OKX, read-only (www.okx.com/docs-v5). There is no order adapter for
-// OKX; this client only reads history. Requests are signed with
+// OKX v5 (www.okx.com/docs-v5): history here, orders and account in
+// okx_trade.go. Requests are signed with
 // OK-ACCESS-SIGN = base64(HMAC-SHA256(secret, timestamp + method +
 // requestPath-with-query + body)), next to OK-ACCESS-KEY, -TIMESTAMP
-// (ISO 8601, milliseconds, UTC) and -PASSPHRASE. The demo ("testnet")
+// (ISO 8601, milliseconds, UTC) and -PASSPHRASE; a POST signs its JSON
+// body as sent. The demo ("testnet")
 // trading environment is the same host with "x-simulated-trading: 1" and
 // demo API keys.
 //
@@ -42,6 +44,8 @@ type okx struct {
 	http *http.Client
 	cred secrets.Credential
 	now  func() time.Time
+
+	specs okxSpecs
 }
 
 func newOKX(base string, demo bool, cred secrets.Credential) *okx {
@@ -49,11 +53,32 @@ func newOKX(base string, demo bool, cred secrets.Credential) *okx {
 }
 
 func (o *okx) get(ctx context.Context, path string, q url.Values, out any) error {
-	reqPath := "/api/v5/" + path + "?" + q.Encode()
+	return o.call(ctx, http.MethodGet, path, q, nil, out)
+}
+
+func (o *okx) post(ctx context.Context, path string, body any, out any) error {
+	return o.call(ctx, http.MethodPost, path, nil, body, out)
+}
+
+// call signs and sends one request. Once it's on the wire, anything short
+// of a readable answer is an UncertainError: a POST may have been carried
+// out.
+func (o *okx) call(ctx context.Context, method, path string, q url.Values, body any, out any) error {
+	reqPath := "/api/v5/" + path
+	if len(q) > 0 {
+		reqPath += "?" + q.Encode()
+	}
+	var payload []byte
+	if body != nil {
+		var err error
+		if payload, err = json.Marshal(body); err != nil {
+			return err
+		}
+	}
 	ts := o.now().UTC().Format("2006-01-02T15:04:05.000Z")
 	mac := hmac.New(sha256.New, []byte(o.cred.Secret))
-	mac.Write([]byte(ts + http.MethodGet + reqPath))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o.base+reqPath, nil)
+	mac.Write([]byte(ts + method + reqPath + string(payload)))
+	req, err := http.NewRequestWithContext(ctx, method, o.base+reqPath, bytes.NewReader(payload))
 	if err != nil {
 		return err
 	}
@@ -61,17 +86,20 @@ func (o *okx) get(ctx context.Context, path string, q url.Values, out any) error
 	req.Header.Set("OK-ACCESS-SIGN", base64.StdEncoding.EncodeToString(mac.Sum(nil)))
 	req.Header.Set("OK-ACCESS-TIMESTAMP", ts)
 	req.Header.Set("OK-ACCESS-PASSPHRASE", o.cred.Passphrase)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	if o.demo {
 		req.Header.Set("x-simulated-trading", "1")
 	}
 	resp, err := o.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("okx %s: %w", path, err)
+		return &UncertainError{Venue: "okx", Method: path, Err: err}
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
-		return fmt.Errorf("okx %s: %w", path, err)
+		return &UncertainError{Venue: "okx", Method: path, Err: err}
 	}
 	var env struct {
 		Code string          `json:"code"`
@@ -79,10 +107,22 @@ func (o *okx) get(ctx context.Context, path string, q url.Values, out any) error
 		Data json.RawMessage `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &env); err != nil {
-		return fmt.Errorf("okx %s: HTTP %s, unreadable body", path, resp.Status)
+		return &UncertainError{Venue: "okx", Method: path, Err: fmt.Errorf("HTTP %s, unreadable body", resp.Status)}
 	}
 	if env.Code != "0" {
+		// An order call that failed says why per order, in data[].sCode;
+		// the top-level code is only "1", "operation failed".
+		var items []struct {
+			SCode string `json:"sCode"`
+			SMsg  string `json:"sMsg"`
+		}
+		if json.Unmarshal(env.Data, &items) == nil && len(items) > 0 && items[0].SCode != "" && items[0].SCode != "0" {
+			return &Error{Venue: "okx", Code: items[0].SCode, Message: items[0].SMsg}
+		}
 		return &Error{Venue: "okx", Code: env.Code, Message: env.Msg}
+	}
+	if out == nil {
+		return nil
 	}
 	if err := json.Unmarshal(env.Data, out); err != nil {
 		return fmt.Errorf("okx %s: decoding result: %w", path, err)

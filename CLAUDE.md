@@ -60,8 +60,12 @@ for t in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64 windows/amd64; do GOO
   short of Approve sends none of them. After approval the actions go out
   one by one in the order given (no venue has an atomic batch), each
   result is reported, and a failure is never undone automatically.
-- **Orders: limit only, testnet only** unless the user turned on
-  `-allow-mainnet-orders`. Deribit is the only trading venue so far; OKX
+- **Orders: limit only, options only** (`venue.IsOption`; cancelling
+  works on any order), on the default account's own network, testnet or
+  mainnet -- the prompt always says which. Amending keeps the order's
+  post-only unless the call sets it. A request the venue never answered
+  is `outcome_unknown` (`venue.UncertainError`), never a plain failure:
+  it may have been carried out. Deribit is the only trading venue so far; OKX
   and Bybit are read-only (`venue_unsupported` for orders). History
   (`venue_get_trades`, `venue_get_settlements`, `internal/venue/history.go`)
   is the exception: all three venues have a signed, read-only `History`

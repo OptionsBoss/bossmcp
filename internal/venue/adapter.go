@@ -165,7 +165,9 @@ func (n *num) UnmarshalJSON(b []byte) error {
 // venue, or "" where BOSSMCP doesn't know it yet (venues without a
 // trading adapter) -- callers then show USD only rather than guess.
 // Deribit's inverse options ("BTC-27JUN25-100000-C") are priced in their
-// coin, its linear USDC options ("BTC_USDC-...") in USDC.
+// coin, its inverse futures and perpetuals ("BTC-PERPETUAL",
+// "BTC-27JUN25") in USD, and everything linear ("BTC_USDC-...") in its
+// quote currency.
 func PriceUnit(venueName, instrument string) string {
 	if venueName != "deribit" {
 		return ""
@@ -174,5 +176,36 @@ func PriceUnit(venueName, instrument string) string {
 	if _, quote, linear := strings.Cut(coin, "_"); linear {
 		return quote
 	}
-	return coin
+	if IsOption(instrument) {
+		return coin
+	}
+	return "USD"
 }
+
+// IsOption reports whether instrument names an option: the venues
+// BOSSMCP knows all end an option's name in a strike and C or P
+// ("BTC-27JUN25-100000-C" on Deribit, "BTC-USD-250627-100000-C" on OKX).
+// BOSSMCP only trades options: a future's or a perpetual's size and price
+// are in other units, which neither the tools nor the preview speak.
+func IsOption(instrument string) bool {
+	parts := strings.Split(instrument, "-")
+	last := parts[len(parts)-1]
+	return len(parts) >= 4 && (last == "C" || last == "P")
+}
+
+// UncertainError is a state-changing request whose outcome nobody knows:
+// it was (or may have been) sent, but no readable answer came back -- the
+// connection dropped, the call timed out, a proxy answered with an error
+// page. The venue may have acted on it; retrying blindly could place an
+// order twice.
+type UncertainError struct {
+	Venue  string
+	Method string
+	Err    error
+}
+
+func (e *UncertainError) Error() string {
+	return fmt.Sprintf("%s %s: no answer from the venue, so the request may or may not have been carried out: %v", e.Venue, e.Method, e.Err)
+}
+
+func (e *UncertainError) Unwrap() error { return e.Err }

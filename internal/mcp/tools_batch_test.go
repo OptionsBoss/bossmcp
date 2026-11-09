@@ -159,14 +159,11 @@ func TestPlaceBatchStopsOnRejection(t *testing.T) {
 	}
 }
 
-func TestPlaceBatchMainnetDisabled(t *testing.T) {
+func TestPlaceBatchOptionsOnly(t *testing.T) {
 	f := newTradingFixture(t, approve)
-	f.accounts.SetDefault("deribit", "hedge")
-	if code := callErr(t, f.cs, "venue_place_orders", batchArgs(legs("BTC-27JUN25-90000-C"))); code != CodeMainnetDisabled {
-		t.Fatalf("code %q", code)
-	}
-	if len(f.notifier.asked) != 0 || f.builds != 0 {
-		t.Fatal("mainnet batch got as far as consent or the keychain")
+	callInvalid(t, f.cs, "venue_place_orders", batchArgs(legs("BTC-27JUN25-90000-C", "BTC-PERPETUAL")))
+	if len(f.notifier.asked) != 0 || len(f.client.placed) != 0 {
+		t.Fatal("a batch with a perpetual leg reached consent or the venue")
 	}
 }
 
@@ -176,7 +173,6 @@ func TestPlaceBatchNetInPromptAndDetails(t *testing.T) {
 	window := func(_ context.Context, _, text string) (bool, error) { shown = text; return true, nil }
 	f := newTradingFixture(t, notify.Result{Outcome: notify.ActionInvoked, Action: "details"}, window)
 	f.accounts.SetDefault("deribit", "hedge")
-	f.trading.AllowMainnetOrders = true
 	now := time.Now()
 	q := func(inst string, strike float64) api.Quote {
 		return api.Quote{Exchange: "deribit", Currency: "BTC", Instrument: inst, Right: "call", Strike: strike,

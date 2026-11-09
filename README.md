@@ -15,8 +15,10 @@ Your API keys never leave your machine. They live in the system keychain
 and never reach the AI, the logs or the network, except in the signed
 request to your own venue.
 
-> v0.1: Linux and macOS. Orders go to **Deribit testnet** accounts only.
-> Reads work on mainnet accounts too. OKX and Bybit trading come later.
+> Linux and macOS. Orders go to **Deribit** options, on testnet or
+> **mainnet (real money)** accounts: the account you set as default
+> decides, and every approval says which. OKX and Bybit trading come
+> later.
 
 ## Requirements (Linux)
 
@@ -168,7 +170,7 @@ it: an expired pass can't leave you stuck in a position.
 
 | Tool | What it does | Asks you first? |
 |---|---|---|
-| `bossmcp_status` | What BOSSMCP can do right now: venues it can trade, each venue's default account and network, whether orders may go to mainnet, the consent timeout, and whether the BOSS site answers | No |
+| `bossmcp_status` | What BOSSMCP can do right now: venues it can trade, each venue's default account and network, the networks orders may go to, the consent timeout, and whether the BOSS site answers | No |
 | `trumae_list_strategies`, `trumae_get_strategy`, `trumae_search`, `trumae_get_concept`, `trumae_list_articles`, `trumae_get_glossary` | BOSS content, in en/es/pt | No |
 | `market_scan` | BOSS's **scanner**: every scanned strategy built at live prices across venues, underlyings and expiries, scored after execution costs (net cost or credit, max profit/loss, reward/risk, probability of profit, delta) and ranked. Filters: venue, underlying, market view, proficiency, strategy, days to expiry, ranking. Each candidate has its legs by instrument (ready for `paper_analyze`) and a `url` to its strategy page set to it; plus the scanner page with the same filters | No |
 | `trumae_page_url` | A link to the BOSS site page that shows it live, already set up: a strategy page on a venue, expiry and strike, the scanner with filters, a dashboard, an article. Content, market and paper answers also carry their own `url` | No |
@@ -179,7 +181,7 @@ it: an expired pass can't leave you stuck in a position.
 | `account_set_default` | Switch a venue's default account | **Yes** |
 | `venue_get_positions`, `venue_get_balances`, `venue_list_orders` | Read the default account | No |
 | `venue_get_trades`, `venue_get_settlements` | Trade history of the default account on **Deribit, OKX and Bybit**: fills (price, size, fee, maker/taker, the venue's realized P&L per fill where it reports one) and option expiries/exercises, in a window of up to 90 days, newest first. For P&L and post-mortems | No |
-| `venue_place_order`, `venue_amend_order` | Limit orders only, with a preview and a "Details" button | **Yes** |
+| `venue_place_order`, `venue_amend_order` | Limit orders on options only (no futures or perpetuals), with a preview and a "Details" button. Amending keeps the order's post-only setting unless asked otherwise | **Yes** |
 | `venue_cancel_order` | Cancel an open order | **Yes** |
 | `venue_place_orders`, `venue_cancel_orders`, `venue_amend_orders` | The same, for up to 8 orders at once (every leg of a structure): **one** notification lists them all, with the estimated net cost or credit | **Yes, once for the whole list** |
 
@@ -462,7 +464,6 @@ bossmcp [flags]               the daemon
   -lang en|es|pt              UI language and default content language (prefs: lang)
   -consent-timeout 30s        how long a prompt waits (prefs: consent_timeout_seconds)
   -site-url https://trumae.tech   BOSS site to read content and quotes from
-  -allow-mainnet-orders       let order tools act on mainnet accounts (off in v0.1)
   -socket PATH                socket path
   -log-level info
 

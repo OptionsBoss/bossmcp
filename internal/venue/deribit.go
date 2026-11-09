@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -72,21 +73,23 @@ func (d *deribit) rpc(ctx context.Context, method string, params any, out any, a
 		}
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
+	// From here on the request may have reached Deribit: anything short
+	// of a readable answer leaves its outcome unknown.
 	resp, err := d.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("deribit %s: %w", method, err)
+		return &UncertainError{Venue: "deribit", Method: method, Err: err}
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
-		return fmt.Errorf("deribit %s: %w", method, err)
+		return &UncertainError{Venue: "deribit", Method: method, Err: err}
 	}
 	var env struct {
 		Result json.RawMessage `json:"result"`
 		Error  *rpcError       `json:"error"`
 	}
 	if err := json.Unmarshal(raw, &env); err != nil {
-		return fmt.Errorf("deribit %s: HTTP %s, unreadable body", method, resp.Status)
+		return &UncertainError{Venue: "deribit", Method: method, Err: fmt.Errorf("HTTP %s, unreadable body", resp.Status)}
 	}
 	if env.Error != nil {
 		return &Error{Venue: "deribit", Code: strconv.Itoa(env.Error.Code), Message: env.Error.Message}
@@ -128,6 +131,12 @@ func (d *deribit) accessToken(ctx context.Context) (string, error) {
 	err := d.rpc(ctx, "public/auth", map[string]any{
 		"grant_type": "client_credentials", "client_id": d.cred.APIKey, "client_secret": d.cred.Secret,
 	}, &res, false)
+	var ue *UncertainError
+	if errors.As(err, &ue) {
+		// Failing to log in changes nothing on the account: the call that
+		// needed the token was never sent, so its outcome is known.
+		return "", fmt.Errorf("authenticating with deribit: %v", ue.Err)
+	}
 	if err != nil {
 		return "", fmt.Errorf("authenticating with deribit: %w", err)
 	}

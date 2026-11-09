@@ -36,7 +36,7 @@ const (
 )
 
 type legIn struct {
-	Instrument  string  `json:"instrument" jsonschema:"venue instrument name, e.g. BTC-27JUN25-100000-C"`
+	Instrument  string  `json:"instrument" jsonschema:"venue option name, e.g. BTC-27JUN25-100000-C (options only: no futures or perpetuals)"`
 	Side        string  `json:"side" jsonschema:"buy or sell"`
 	Amount      float64 `json:"amount" jsonschema:"order size in the venue's unit; Deribit options: underlying coin, e.g. 0.1 = 0.1 BTC"`
 	Price       float64 `json:"price" jsonschema:"limit price in the venue's unit; Deribit BTC/ETH options: coin per coin, e.g. 0.0125 (not USD)"`
@@ -60,7 +60,7 @@ type amendLegIn struct {
 	OrderID  string  `json:"order_id"`
 	Amount   float64 `json:"amount,omitempty" jsonschema:"new size; omit to keep the current one"`
 	Price    float64 `json:"price,omitempty" jsonschema:"new limit price in the venue's unit; omit to keep the current one"`
-	PostOnly bool    `json:"post_only,omitempty"`
+	PostOnly *bool   `json:"post_only,omitempty" jsonschema:"omit to keep the order's current post-only setting"`
 }
 
 type amendBatchIn struct {
@@ -190,9 +190,10 @@ func (b batchRun) logLeg(i int, id string, r batchLegOut) {
 	}
 }
 
-// legError turns whatever an action returned into the per-action error.
-func legError(err error) *Error {
-	switch e := venueErr(err).(type) {
+// legError turns whatever an action returned into the per-action error;
+// check is what to look up when the outcome is unknown.
+func legError(err error, check string) *Error {
+	switch e := actionErr(err, check).(type) {
 	case *Error:
 		return e
 	default:
@@ -208,7 +209,7 @@ func addBatchTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 		InputSchema: schemaFor[placeBatchIn](batchEdits("orders", 1, MaxBatch, edits{
 			"side": oneOf("buy", "sell"), "time_in_force": oneOf(venue.TimesInForce...), "amount": positive, "price": positive,
 		}, nil)),
-		Description: "Place several limit orders, e.g. every leg of an options structure, on the venue's default account: " + limits + " Prices and sizes are in the venue's units (Deribit options: coin, not USD)."},
+		Description: "Place several limit orders on options, e.g. every leg of an options structure, on the venue's default account: " + limits + " Prices and sizes are in the venue's units (Deribit options: coin, not USD)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in placeBatchIn) (*sdk.CallToolResult, batchOut, error) {
 			if err := checkBatchSize(len(in.Orders), "orders"); err != nil {
 				return nil, batchOut{}, err
@@ -227,7 +228,7 @@ func addBatchTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			if err := t.requirePass(ctx); err != nil {
 				return nil, batchOut{}, err
 			}
-			ss, err := t.open(accounts, in.Venue, true)
+			ss, err := t.open(accounts, in.Venue)
 			if err != nil {
 				return nil, batchOut{}, err
 			}
@@ -250,7 +251,7 @@ func addBatchTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 					req.Label = label
 					o, err := ss.client.PlaceOrder(ctx, req)
 					if err != nil {
-						return batchLegOut{Error: legError(err)}
+						return batchLegOut{Error: legError(err, checkPlaced(label))}
 					}
 					return batchLegOut{OK: true, Order: &o, Preview: &pvs[i]}
 				}}
@@ -276,7 +277,7 @@ func addBatchTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 					return nil, batchOut{}, invalidArgument("order_ids[%d]: %s is listed twice", i, id)
 				}
 			}
-			ss, err := t.open(accounts, in.Venue, true)
+			ss, err := t.open(accounts, in.Venue)
 			if err != nil {
 				return nil, batchOut{}, err
 			}
@@ -299,7 +300,7 @@ func addBatchTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 				do: func(ctx context.Context, i int, _ string) batchLegOut {
 					o, err := ss.client.CancelOrder(ctx, in.OrderIDs[i])
 					if err != nil {
-						return batchLegOut{Error: legError(err)}
+						return batchLegOut{Error: legError(err, checkOrder(in.OrderIDs[i]))}
 					}
 					return batchLegOut{OK: true, Order: &o}
 				}}
@@ -330,7 +331,7 @@ func addBatchTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 					return nil, batchOut{}, invalidArgument("amendments[%d]: order %s is listed twice", i, a.OrderID)
 				}
 			}
-			ss, err := t.open(accounts, in.Venue, true)
+			ss, err := t.open(accounts, in.Venue)
 			if err != nil {
 				return nil, batchOut{}, err
 			}
@@ -342,9 +343,14 @@ func addBatchTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			now := time.Now()
 			reqs := make([]venue.AmendRequest, len(cur))
 			var body, details strings.Builder
+			for _, o := range cur {
+				if err := requireOption(o); err != nil {
+					return nil, batchOut{}, err
+				}
+			}
 			for i, o := range cur {
 				a := in.Amendments[i]
-				reqs[i] = venue.AmendRequest{OrderID: o.ID, Amount: o.Amount, Price: o.Price, PostOnly: a.PostOnly}
+				reqs[i] = venue.AmendRequest{OrderID: o.ID, Amount: o.Amount, Price: o.Price, PostOnly: amendPostOnly(o, a.PostOnly)}
 				if a.Amount != 0 {
 					reqs[i].Amount = a.Amount
 				}
@@ -355,6 +361,9 @@ func addBatchTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 				next := venue.OrderRequest{Instrument: o.Instrument, Side: venue.Side(o.Side), Amount: reqs[i].Amount, Price: reqs[i].Price, PostOnly: reqs[i].PostOnly}
 				pv := venue.BuildPreview(ctx, t.Quotes, ss.acc.Venue, ss.acc.Network, next, unit, now)
 				line := text.F(lang, "batch.amend.line", o.ID, describeOrder(lang, o, unit), fmtAmount(reqs[i].Amount), fmtPrice(reqs[i].Price, unit))
+				if c := postOnlyChange(lang, o.PostOnly, reqs[i].PostOnly); c != "" {
+					line += "; " + c
+				}
 				fmt.Fprintf(&body, "%d. %s\n", i+1, line)
 				fmt.Fprintf(&details, "%d. %s\n%s\n", i+1, line, marketLine(lang, pv))
 			}
@@ -370,7 +379,7 @@ func addBatchTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 				do: func(ctx context.Context, i int, _ string) batchLegOut {
 					o, err := ss.client.AmendOrder(ctx, reqs[i])
 					if err != nil {
-						return batchLegOut{Error: legError(err)}
+						return batchLegOut{Error: legError(err, checkOrder(reqs[i].OrderID))}
 					}
 					return batchLegOut{OK: true, Order: &o}
 				}}

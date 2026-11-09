@@ -2,12 +2,14 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	api "github.com/OptionsBoss/boss-api"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/OptionsBoss/bossmcp/internal/notify"
 	"github.com/OptionsBoss/bossmcp/internal/secrets"
@@ -172,39 +174,92 @@ func TestPlaceOrderValidationAsksNobody(t *testing.T) {
 	}
 }
 
-// PROMPT.md §0: orders only on testnet accounts until each adapter has
-// been validated live; reads work on mainnet.
-func TestMainnetOrdersDisabledReadsAllowed(t *testing.T) {
+// Orders go to the default account's own network, mainnet included; the
+// prompt says which.
+func TestMainnetOrdersGoThroughConsent(t *testing.T) {
 	f := newTradingFixture(t, approve)
 	if err := f.accounts.SetDefault("deribit", "hedge"); err != nil {
 		t.Fatal(err)
 	}
-	for tool, args := range map[string]map[string]any{
-		"venue_place_order":  buyArgs,
-		"venue_cancel_order": {"venue": "deribit", "order_id": "77"},
-		"venue_amend_order":  {"venue": "deribit", "order_id": "77", "price": 0.013},
-	} {
-		if code := callErr(t, f.cs, tool, args); code != CodeMainnetDisabled {
-			t.Errorf("%s on mainnet: code %q", tool, code)
-		}
-	}
-	if len(f.notifier.asked) != 0 || f.builds != 0 {
-		t.Fatal("mainnet mutation got as far as consent or the keychain")
-	}
-	var pos positionsOut
-	call(t, f.cs, "venue_get_positions", map[string]any{"venue": "deribit"}, &pos)
-	if pos.Account.Network != "mainnet" || len(pos.Positions) != 1 {
-		t.Fatalf("mainnet read = %+v", pos)
+	var out orderOut
+	call(t, f.cs, "venue_place_order", buyArgs, &out)
+	if out.Account.Network != "mainnet" || len(f.client.placed) != 1 || !strings.Contains(f.notifier.asked[0].Title, "MAINNET") {
+		t.Fatalf("mainnet order: %+v, prompt %+v", out, f.notifier.asked)
 	}
 }
 
-// With mainnet allowed and BOSS's book available, the preview reaches the
+// BOSSMCP trades options only: a future's or perpetual's units aren't
+// the ones the tools and the prompt speak. Cancelling stays open to any
+// order, so nobody is stuck with one.
+func TestOnlyOptions(t *testing.T) {
+	f := newTradingFixture(t, approve)
+	for _, name := range []string{"BTC-PERPETUAL", "BTC-27JUN25"} {
+		args := map[string]any{"venue": "deribit", "instrument": name, "side": "buy", "amount": 10, "price": 95000}
+		callInvalid(t, f.cs, "venue_place_order", args)
+	}
+	f.client.current = venue.Order{ID: "88", Instrument: "BTC-PERPETUAL", Side: "buy", State: "open", Price: 95000, Amount: 10}
+	callInvalid(t, f.cs, "venue_amend_order", map[string]any{"venue": "deribit", "order_id": "88", "price": 96000})
+	callInvalid(t, f.cs, "venue_amend_orders", map[string]any{"venue": "deribit", "amendments": []map[string]any{{"order_id": "88", "price": 96000}}})
+	if len(f.notifier.asked) != 0 || len(f.client.placed)+len(f.client.amended) != 0 {
+		t.Fatal("a non-option order reached consent or the venue")
+	}
+	var out orderOut
+	call(t, f.cs, "venue_cancel_order", map[string]any{"venue": "deribit", "order_id": "88"}, &out)
+	if len(f.client.cancelled) != 1 {
+		t.Fatal("cancelling a perpetual order must still work")
+	}
+}
+
+// An amendment keeps the order's post-only setting unless asked to change
+// it, and the prompt shows a change.
+func TestAmendKeepsPostOnly(t *testing.T) {
+	f := newTradingFixture(t, approve)
+	f.client.current.PostOnly = true
+	var out orderOut
+	call(t, f.cs, "venue_amend_order", map[string]any{"venue": "deribit", "order_id": "77", "price": 0.013}, &out)
+	if !f.client.amended[0].PostOnly || strings.Contains(f.notifier.asked[0].Body, "post-only") {
+		t.Fatalf("amend dropped post-only: %+v, prompt %q", f.client.amended[0], f.notifier.asked[0].Body)
+	}
+	call(t, f.cs, "venue_amend_order", map[string]any{"venue": "deribit", "order_id": "77", "price": 0.013, "post_only": false}, &out)
+	if f.client.amended[1].PostOnly || !strings.Contains(f.notifier.asked[1].Body, "post-only: sim → não") {
+		t.Fatalf("explicit post_only=false: %+v, prompt %q", f.client.amended[1], f.notifier.asked[1].Body)
+	}
+	var b batchOut
+	call(t, f.cs, "venue_amend_orders", map[string]any{"venue": "deribit", "amendments": []map[string]any{{"order_id": "77", "price": 0.013}}}, &b)
+	if !f.client.amended[2].PostOnly {
+		t.Fatalf("batch amend dropped post-only: %+v", f.client.amended[2])
+	}
+}
+
+// No answer from the venue is not a rejection: the agent is told the
+// outcome is unknown and how to find it out.
+func TestOutcomeUnknown(t *testing.T) {
+	f := newTradingFixture(t, approve)
+	f.client.err = &venue.UncertainError{Venue: "deribit", Method: "private/buy", Err: context.DeadlineExceeded}
+	res, err := f.cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "venue_place_order", Arguments: buyArgs})
+	if err != nil || !res.IsError {
+		t.Fatalf("res %+v err %v", res, err)
+	}
+	var e Error
+	json.Unmarshal([]byte(toolText(res)), &e)
+	if e.Code != CodeOutcomeUnknown || !strings.Contains(e.Message, "label bossmcp-") || !strings.Contains(e.Message, "venue_get_trades") {
+		t.Fatalf("error = %+v", e)
+	}
+
+	var out batchOut
+	call(t, f.cs, "venue_place_orders", batchArgs(legs("BTC-27JUN25-90000-C", "BTC-27JUN25-95000-C")), &out)
+	if out.Status != "none_sent" || out.Results[0].Error.Code != CodeOutcomeUnknown || !out.Results[1].Skipped ||
+		!strings.Contains(out.Results[0].Error.Message, "-1 ") {
+		t.Fatalf("batch: %+v", out)
+	}
+}
+
+// On mainnet, with BOSS's book available, the preview reaches the
 // notification: same fixture numbers as venue's hand-computed test
 // (buy 0.5 through a 0.0130 ask at $100k: premium $650 + fee $15).
 func TestMainnetPreviewInPrompt(t *testing.T) {
 	f := newTradingFixture(t, approve)
 	f.accounts.SetDefault("deribit", "hedge")
-	f.trading.AllowMainnetOrders = true
 	now := time.Now()
 	// Deribit's fee schedule, as the site quotes it: 0.03% of the
 	// underlying, capped at 12.5% of the premium.

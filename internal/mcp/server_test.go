@@ -267,8 +267,8 @@ func TestSchemasCarryEnumsAndBounds(t *testing.T) {
 // Every error code a tool can return is explained to the agent up front.
 func TestInstructionsExplainEveryErrorCode(t *testing.T) {
 	for _, c := range []ErrorCode{CodeNotFound, CodeInvalidArgument, CodeConsentDenied, CodeConsentTimeout,
-		CodeConsentUnavailable, CodePaused, CodeNoAccount, CodeMainnetDisabled, CodeVenueUnsupported,
-		CodeVenueError, CodeSiteUnavailable, CodePassRequired, CodePassExpired, CodePassInvalid, CodePlanRequired,
+		CodeConsentUnavailable, CodePaused, CodeNoAccount, CodeVenueUnsupported,
+		CodeVenueError, CodeOutcomeUnknown, CodeSiteUnavailable, CodePassRequired, CodePassExpired, CodePassInvalid, CodePlanRequired,
 		CodeQuotaExceeded} {
 		if !strings.Contains(instructions, string(c)) {
 			t.Errorf("instructions don't mention %q", c)

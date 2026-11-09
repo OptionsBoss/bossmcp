@@ -79,7 +79,7 @@ func (t *Trading) history(accounts *secrets.Store, in historyIn) (accountOut, ve
 	if err != nil {
 		return accountOut{}, nil, q, err
 	}
-	acc, cred, err := t.resolve(accounts, in.Venue, false)
+	acc, cred, err := t.resolve(accounts, in.Venue)
 	if err != nil {
 		return accountOut{}, nil, q, err
 	}

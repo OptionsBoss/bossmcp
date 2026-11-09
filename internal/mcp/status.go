@@ -48,11 +48,8 @@ func addStatusTool(s *sdk.Server, cfg Config, env *toolEnv) {
 		Description: "BOSSMCP's current capabilities and limits: which venues it can trade on and through which default account, which networks orders may go to, the consent timeout, and whether the BOSS site is reachable. Call it first when planning anything that trades."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, statusOut, error) {
 			out := statusOut{
-				Version: cfg.Version, Language: cfg.Lang, OrdersAllowedOn: []string{"testnet"},
+				Version: cfg.Version, Language: cfg.Lang, OrdersAllowedOn: []string{"testnet", "mainnet"},
 				OrderTypes: []string{"limit"}, Venues: []statusVenue{},
-			}
-			if cfg.Trading != nil && cfg.Trading.AllowMainnetOrders {
-				out.OrdersAllowedOn = append(out.OrdersAllowedOn, "mainnet")
 			}
 			timeout := DefaultConsentTimeout
 			if cfg.Consent != nil && cfg.Consent.Timeout > 0 {

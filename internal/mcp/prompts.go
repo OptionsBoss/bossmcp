@@ -123,10 +123,10 @@ Read only: do not call venue_place_order, venue_amend_order, venue_cancel_order 
 			Description: "Turn one of BOSS's strategies into concrete limit orders on your default account: a priced plan for you to confirm, then one approval for all its legs.",
 			Arguments: []*sdk.PromptArgument{
 				arg("strategy", "strategy name or slug, e.g. bull call spread", true),
-				arg("venue", "deribit (default)", false),
+				arg("venue", "deribit, okx or bybit (default deribit)", false),
 				arg("currency", "underlying, e.g. BTC (default BTC)", false),
 				arg("expiry", "target expiry, e.g. 2026-10-09 or 'this Friday' (default: ask me)", false),
-				arg("size", "size per leg in the venue's unit, e.g. 0.1 (default: ask me)", false),
+				arg("size", "size per leg in the underlying coin, e.g. 0.1 (default: ask me)", false),
 			},
 		},
 		build: func(a map[string]string) (string, error) {

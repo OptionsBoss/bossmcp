@@ -103,7 +103,7 @@ func TestStatus(t *testing.T) {
 	f := newTradingFixture(t, approve)
 	var st statusOut
 	call(t, f.cs, "bossmcp_status", nil, &st)
-	if len(st.OrdersAllowedOn) != 1 || st.OrdersAllowedOn[0] != "testnet" || st.ConsentTimeoutSeconds != 30 || !st.SiteReachable {
+	if fmt.Sprint(st.OrdersAllowedOn) != "[testnet mainnet]" || st.ConsentTimeoutSeconds != 30 || !st.SiteReachable {
 		t.Fatalf("status = %+v", st)
 	}
 	var deribit, okx statusVenue
@@ -116,13 +116,8 @@ func TestStatus(t *testing.T) {
 		}
 	}
 	if !deribit.TradingSupported || deribit.DefaultAccount == nil || deribit.DefaultAccount.AccountName != "main" ||
-		okx.TradingSupported || okx.DefaultAccount != nil {
+		!okx.TradingSupported || okx.DefaultAccount != nil {
 		t.Fatalf("venues = %+v", st.Venues)
 	}
 
-	f.trading.AllowMainnetOrders = true
-	call(t, f.cs, "bossmcp_status", nil, &st)
-	if len(st.OrdersAllowedOn) != 2 {
-		t.Fatalf("mainnet allowed but status says %v", st.OrdersAllowedOn)
-	}
 }

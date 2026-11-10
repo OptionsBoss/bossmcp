@@ -193,9 +193,76 @@ func TestDeribitErrors(t *testing.T) {
 
 func TestPriceUnit(t *testing.T) {
 	d := newDeribit("", secrets.Credential{})
-	for in, want := range map[string]string{inst: "BTC", "ETH-1JAN26-3000-P": "ETH", "BTC_USDC-27JUN25-100000-C": "USDC"} {
+	for in, want := range map[string]string{
+		inst: "BTC", "ETH-1JAN26-3000-P": "ETH", "BTC_USDC-27JUN25-100000-C": "USDC",
+		// Futures and perpetuals: inverse ones are priced in USD, linear
+		// ones in their quote, never in the coin.
+		"BTC-PERPETUAL": "USD", "BTC-27JUN25": "USD", "BTC_USDC-PERPETUAL": "USDC",
+	} {
 		if got := d.PriceUnit(in); got != want {
 			t.Errorf("PriceUnit(%q) = %q, want %q", in, got, want)
 		}
 	}
+}
+
+func TestIsOption(t *testing.T) {
+	for in, want := range map[string]bool{
+		inst: true, "ETH-1JAN26-3000-P": true, "BTC_USDC-27JUN25-100000-C": true, "XRP_USDC-27JUN25-0d625-C": true,
+		"BTC-USD-250627-100000-C": true, // OKX
+		"BTC-PERPETUAL":           false, "BTC-27JUN25": false, "BTC_USDC": false, "BTC-FS-27JUN25_PERP": false,
+		"BTC-27JUN25-100000-X": false, "": false,
+	} {
+		if got := IsOption(in); got != want {
+			t.Errorf("IsOption(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+// A request that got no readable answer has an unknown outcome -- unlike
+// a venue's rejection, or a login that failed before anything was sent.
+func TestDeribitUncertainOutcome(t *testing.T) {
+	_, d := newFake(t)
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/public/auth") {
+			w.Write([]byte(`{"jsonrpc":"2.0","result":{"access_token":"tok","expires_in":900}}`))
+			return
+		}
+		w.WriteHeader(http.StatusBadGateway)
+		w.Write([]byte("<html>502 Bad Gateway</html>"))
+	}))
+	t.Cleanup(gateway.Close)
+	d.base = gateway.URL
+	_, err := d.PlaceOrder(context.Background(), OrderRequest{Instrument: inst, Side: Buy, Amount: 1, Price: 0.01})
+	var ue *UncertainError
+	if !errors.As(err, &ue) || ue.Method != "private/buy" {
+		t.Fatalf("502 page: err = %v", err)
+	}
+
+	dropped := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/public/auth") {
+			w.Write([]byte(`{"jsonrpc":"2.0","result":{"access_token":"tok","expires_in":900}}`))
+			return
+		}
+		conn, _, _ := w.(http.Hijacker).Hijack()
+		conn.Close()
+	}))
+	t.Cleanup(dropped.Close)
+	_, d2 := newFake(t)
+	d2.base = dropped.URL
+	if _, err := d2.CancelOrder(context.Background(), "9876"); !errors.As(err, &ue) {
+		t.Fatalf("dropped connection: err = %v", err)
+	}
+
+	// The login itself getting no answer: nothing was sent, so it's a
+	// plain error.
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	t.Cleanup(down.Close)
+	_, d3 := newFake(t)
+	d3.base = down.URL
+	if _, err := d3.PlaceOrder(context.Background(), OrderRequest{Instrument: inst, Side: Buy, Amount: 1, Price: 0.01}); err == nil || errors.As(err, &ue) {
+		t.Fatalf("failed login: err = %v", err)
+	}
+
 }

@@ -1,6 +1,7 @@
 package venue
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -17,10 +18,11 @@ import (
 	"github.com/OptionsBoss/bossmcp/internal/secrets"
 )
 
-// Bybit v5, read-only (bybit-exchange.github.io/docs/v5). There is no
-// order adapter for Bybit; this client only reads history. A GET is
-// signed with X-BAPI-SIGN = hex(HMAC-SHA256(secret, timestamp + apiKey +
-// recvWindow + queryString)); the query string signed is the one sent.
+// Bybit v5 (bybit-exchange.github.io/docs/v5): history here, orders and
+// account in bybit_trade.go. A request is signed with X-BAPI-SIGN =
+// hex(HMAC-SHA256(secret, timestamp + apiKey + recvWindow + payload)),
+// the payload being a GET's query string or a POST's JSON body, exactly
+// as sent.
 //
 //   - fills: GET /v5/execution/list?category=option, at most 7 days per
 //     request, so a longer window is read in 7-day slices from the
@@ -49,11 +51,35 @@ func newBybit(base string, cred secrets.Credential) *bybit {
 }
 
 func (b *bybit) get(ctx context.Context, path string, q url.Values, out any) error {
+	return b.call(ctx, http.MethodGet, path, q, nil, out)
+}
+
+func (b *bybit) post(ctx context.Context, path string, body any, out any) error {
+	return b.call(ctx, http.MethodPost, path, nil, body, out)
+}
+
+// call signs and sends one request: a GET signs its query string, a POST
+// its JSON body, both exactly as sent. Once it's on the wire, anything
+// short of a readable answer is an UncertainError.
+func (b *bybit) call(ctx context.Context, method, path string, q url.Values, body any, out any) error {
 	query := q.Encode()
+	var payload []byte
+	signed := query
+	if body != nil {
+		var err error
+		if payload, err = json.Marshal(body); err != nil {
+			return err
+		}
+		signed = string(payload)
+	}
 	ts := strconv.FormatInt(b.now().UnixMilli(), 10)
 	mac := hmac.New(sha256.New, []byte(b.cred.Secret))
-	mac.Write([]byte(ts + b.cred.APIKey + bybitRecvWindow + query))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.base+"/v5/"+path+"?"+query, nil)
+	mac.Write([]byte(ts + b.cred.APIKey + bybitRecvWindow + signed))
+	u := b.base + "/v5/" + path
+	if query != "" {
+		u += "?" + query
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, bytes.NewReader(payload))
 	if err != nil {
 		return err
 	}
@@ -61,14 +87,17 @@ func (b *bybit) get(ctx context.Context, path string, q url.Values, out any) err
 	req.Header.Set("X-BAPI-TIMESTAMP", ts)
 	req.Header.Set("X-BAPI-RECV-WINDOW", bybitRecvWindow)
 	req.Header.Set("X-BAPI-SIGN", hex.EncodeToString(mac.Sum(nil)))
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := b.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("bybit %s: %w", path, err)
+		return &UncertainError{Venue: "bybit", Method: path, Err: err}
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
-		return fmt.Errorf("bybit %s: %w", path, err)
+		return &UncertainError{Venue: "bybit", Method: path, Err: err}
 	}
 	var env struct {
 		RetCode int             `json:"retCode"`
@@ -76,10 +105,13 @@ func (b *bybit) get(ctx context.Context, path string, q url.Values, out any) err
 		Result  json.RawMessage `json:"result"`
 	}
 	if err := json.Unmarshal(raw, &env); err != nil {
-		return fmt.Errorf("bybit %s: HTTP %s, unreadable body", path, resp.Status)
+		return &UncertainError{Venue: "bybit", Method: path, Err: fmt.Errorf("HTTP %s, unreadable body", resp.Status)}
 	}
 	if env.RetCode != 0 {
 		return &Error{Venue: "bybit", Code: strconv.Itoa(env.RetCode), Message: env.RetMsg}
+	}
+	if out == nil {
+		return nil
 	}
 	if err := json.Unmarshal(env.Result, out); err != nil {
 		return fmt.Errorf("bybit %s: decoding result: %w", path, err)

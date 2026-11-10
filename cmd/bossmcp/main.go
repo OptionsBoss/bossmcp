@@ -78,7 +78,6 @@ func main() {
 		fs.StringVar(&o.lang, "lang", "en", "UI language and default content language: en, es or pt (overrides prefs.json)")
 		fs.DurationVar(&o.consentTimeout, "consent-timeout", mcp.DefaultConsentTimeout, "how long a consent prompt waits for an answer before it counts as a no (overrides prefs.json)")
 		fs.StringVar(&o.siteURL, "site-url", site.DefaultURL, "the BOSS site whose API (/api/v2 with your pass; /api/v1 on older sites) serves every piece of content and the quotes behind order previews")
-		fs.BoolVar(&o.allowMainnet, "allow-mainnet-orders", false, "let order tools act on mainnet accounts (off: orders only go to testnet accounts; reads work on both)")
 	}
 	fs.Parse(args)
 	o.explicit = map[string]bool{}
@@ -125,7 +124,6 @@ type daemonOpts struct {
 	lang           string
 	consentTimeout time.Duration
 	siteURL        string
-	allowMainnet   bool
 	// explicit are the flags given on the command line; those win over
 	// prefs.json, which wins over the defaults.
 	explicit map[string]bool
@@ -199,16 +197,12 @@ func runDaemon(ctx context.Context, quit context.CancelFunc, socket string, o da
 		}
 	}
 	consent := &mcp.Consent{Notifier: notifier, Window: windows.AskConsent, Timeout: o.consentTimeout, Lang: lang}
-	if o.allowMainnet {
-		slog.Warn("orders on MAINNET accounts are enabled (-allow-mainnet-orders)")
-	}
 	boss := site.New(o.siteURL)
 	passes := newPassManager(boss) // every site call now carries the pass
 	trading := &mcp.Trading{
-		Quotes:             boss,
-		AllowMainnetOrders: o.allowMainnet,
-		NewClient:          venue.NewClient,
-		Membership:         &mcp.Membership{Site: boss},
+		Quotes:     boss,
+		NewClient:  venue.NewClient,
+		Membership: &mcp.Membership{Site: boss},
 	}
 
 	ln, err := mcp.Listen(socket)

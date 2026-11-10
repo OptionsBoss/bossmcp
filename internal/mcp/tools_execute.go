@@ -26,9 +26,9 @@ import (
 
 const (
 	CodeNoAccount        ErrorCode = "no_account"
-	CodeMainnetDisabled  ErrorCode = "mainnet_disabled"
 	CodeVenueUnsupported ErrorCode = "venue_unsupported"
 	CodeVenueError       ErrorCode = "venue_error"
+	CodeOutcomeUnknown   ErrorCode = "outcome_unknown"
 )
 
 // Trading wires the venue tools.
@@ -36,9 +36,6 @@ type Trading struct {
 	// Quotes is where previews get the live book -- the BOSS site's API;
 	// nil means previews carry no market comparison.
 	Quotes venue.QuoteSource
-	// AllowMainnetOrders lifts PROMPT.md §0's testnet-only rule. Reads
-	// work on mainnet accounts either way.
-	AllowMainnetOrders bool
 	// NewClient builds an authenticated client; tests swap in a fake.
 	NewClient func(venueName string, network secrets.Network, cred secrets.Credential) (venue.Client, error)
 	// NewHistory builds the read-only history reader (venue_get_trades,
@@ -60,35 +57,35 @@ func (t *Trading) requirePass(ctx context.Context) error {
 }
 
 type venueIn struct {
-	Venue string `json:"venue" jsonschema:"deribit (okx and bybit are not supported yet)"`
+	Venue string `json:"venue" jsonschema:"deribit, okx or bybit"`
 }
 
 type placeIn struct {
-	Venue       string  `json:"venue" jsonschema:"deribit"`
-	Instrument  string  `json:"instrument" jsonschema:"venue instrument name, e.g. BTC-27JUN25-100000-C"`
+	Venue       string  `json:"venue" jsonschema:"deribit, okx or bybit"`
+	Instrument  string  `json:"instrument" jsonschema:"venue option name, e.g. BTC-27JUN25-100000-C (options only: no futures or perpetuals)"`
 	Side        string  `json:"side" jsonschema:"buy or sell"`
-	Amount      float64 `json:"amount" jsonschema:"order size in the venue's unit; Deribit options: underlying coin, e.g. 0.1 = 0.1 BTC"`
-	Price       float64 `json:"price" jsonschema:"limit price in the venue's unit; Deribit BTC/ETH options: coin per coin, e.g. 0.0125 (not USD)"`
+	Amount      float64 `json:"amount" jsonschema:"order size in the underlying coin on every venue, e.g. 0.1 = 0.1 BTC (OKX's contracts are converted)"`
+	Price       float64 `json:"price" jsonschema:"limit price in the market tools' price_unit: coin per coin on Deribit and OKX (e.g. 0.0125 BTC, not USD), USDC or USDT on Bybit"`
 	OrderType   string  `json:"order_type,omitempty" jsonschema:"only limit is supported"`
 	PostOnly    bool    `json:"post_only,omitempty" jsonschema:"reject instead of taking liquidity; default false"`
 	TimeInForce string  `json:"time_in_force,omitempty" jsonschema:"good_til_cancelled (default), good_til_day, fill_or_kill or immediate_or_cancel"`
 }
 
 type orderIDIn struct {
-	Venue   string `json:"venue" jsonschema:"deribit"`
+	Venue   string `json:"venue" jsonschema:"deribit, okx or bybit"`
 	OrderID string `json:"order_id"`
 }
 
 type amendIn struct {
-	Venue    string  `json:"venue" jsonschema:"deribit"`
+	Venue    string  `json:"venue" jsonschema:"deribit, okx or bybit"`
 	OrderID  string  `json:"order_id"`
 	Amount   float64 `json:"amount,omitempty" jsonschema:"new size; omit to keep the current one"`
 	Price    float64 `json:"price,omitempty" jsonschema:"new limit price in the venue's unit; omit to keep the current one"`
-	PostOnly bool    `json:"post_only,omitempty"`
+	PostOnly *bool   `json:"post_only,omitempty" jsonschema:"omit to keep the order's current post-only setting"`
 }
 
 type listOrdersIn struct {
-	Venue  string `json:"venue" jsonschema:"deribit"`
+	Venue  string `json:"venue" jsonschema:"deribit, okx or bybit"`
 	Status string `json:"status,omitempty" jsonschema:"only open is supported"`
 }
 
@@ -124,14 +121,14 @@ func (s session) account() accountOut {
 	return accountOut{Venue: s.acc.Venue, AccountName: s.acc.Name, Network: string(s.acc.Network)}
 }
 
-func (t *Trading) open(accounts *secrets.Store, venueName string, mutating bool) (session, error) {
-	acc, cred, err := t.resolve(accounts, venueName, mutating)
+func (t *Trading) open(accounts *secrets.Store, venueName string) (session, error) {
+	acc, cred, err := t.resolve(accounts, venueName)
 	if err != nil {
 		return session{}, err
 	}
 	c, err := t.NewClient(acc.Venue, acc.Network, cred)
 	if errors.Is(err, venue.ErrUnsupported) {
-		return session{}, &Error{Code: CodeVenueUnsupported, Message: venueNames[venueName] + " trading is not supported yet; only Deribit is"}
+		return session{}, &Error{Code: CodeVenueUnsupported, Message: venueNames[venueName] + " trading is not supported"}
 	}
 	if err != nil {
 		return session{}, err
@@ -142,7 +139,7 @@ func (t *Trading) open(accounts *secrets.Store, venueName string, mutating bool)
 // resolve is open's first half: the venue's default account and its
 // credential from the keychain, fetched only once the call is otherwise
 // valid.
-func (t *Trading) resolve(accounts *secrets.Store, venueName string, mutating bool) (secrets.Account, secrets.Credential, error) {
+func (t *Trading) resolve(accounts *secrets.Store, venueName string) (secrets.Account, secrets.Credential, error) {
 	if !slices.Contains(secrets.Venues, venueName) {
 		return secrets.Account{}, secrets.Credential{}, invalidArgument("unknown venue %q: use deribit, okx or bybit", venueName)
 	}
@@ -155,9 +152,6 @@ func (t *Trading) resolve(accounts *secrets.Store, venueName string, mutating bo
 	}
 	if !found {
 		return secrets.Account{}, secrets.Credential{}, &Error{Code: CodeNoAccount, Message: fmt.Sprintf("no %s account is set up in BOSSMCP; the user adds one from the tray icon (Contas…)", venueNames[venueName])}
-	}
-	if mutating && acc.Network == secrets.Mainnet && !t.AllowMainnetOrders {
-		return secrets.Account{}, secrets.Credential{}, &Error{Code: CodeMainnetDisabled, Message: "this BOSSMCP version only sends orders to testnet accounts; the default " + venueNames[venueName] + " account is mainnet"}
 	}
 	cred, err := secrets.GetCredential(acc.Venue, acc.Name)
 	if err != nil {
@@ -176,6 +170,82 @@ func venueErr(err error) error {
 	return err
 }
 
+// actionErr is venueErr for a call that changes something: when the venue
+// never answered, the outcome is unknown, and check tells the agent how
+// to find out before doing anything else.
+func actionErr(err error, check string) error {
+	var ue *venue.UncertainError
+	if errors.As(err, &ue) {
+		return &Error{Code: CodeOutcomeUnknown, Message: ue.Error() + ". " + check}
+	}
+	return venueErr(err)
+}
+
+func checkPlaced(label string) string {
+	return fmt.Sprintf("Before anything else, look for label %s in venue_list_orders (still open) and venue_get_trades (filled), and tell the user what you find; don't place it again unless they ask.", label)
+}
+
+func checkOrder(id string) string {
+	return fmt.Sprintf("Before anything else, look up order %s with venue_list_orders and tell the user what you find; don't repeat the action unless they ask.", id)
+}
+
+// requireOption refuses to amend an order on something other than an
+// option: its size and price would be in units the tool doesn't speak.
+func requireOption(o venue.Order) error {
+	if !venue.IsOption(o.Instrument) {
+		return invalidArgument("order %s is on %s, not an option; BOSSMCP only amends option orders (cancelling works for any order)", o.ID, o.Instrument)
+	}
+	return nil
+}
+
+// amendPostOnly is the post-only setting an amendment sends: the order's
+// own unless the call asks for another.
+func amendPostOnly(cur venue.Order, asked *bool) bool {
+	if asked != nil {
+		return *asked
+	}
+	return cur.PostOnly
+}
+
+// precheck asks the venue's adapter, where it can tell, whether the venue
+// would take r -- before the user is asked anything.
+func precheck(ctx context.Context, ss session, r venue.OrderRequest) error {
+	pc, ok := ss.client.(venue.Prechecker)
+	if !ok {
+		return nil
+	}
+	err := pc.Precheck(ctx, r)
+	var ve *venue.Error
+	if errors.As(err, &ve) {
+		return invalidArgument("%s", ve.Message)
+	}
+	return err
+}
+
+// checkPostOnlyChange refuses, before anyone is asked, an amendment that
+// turns post-only on or off where the venue can't do that.
+func checkPostOnlyChange(venueName string, cur venue.Order, postOnly bool) error {
+	if cur.PostOnly != postOnly && !venue.AmendsPostOnly(venueName) {
+		return invalidArgument("%s can't turn post-only on or off in an open order (%s); leave post_only out, or cancel the order and place a new one", venueNames[venueName], cur.ID)
+	}
+	return nil
+}
+
+// postOnlyChange is the prompt's note when an amendment turns post-only
+// on or off, "" when it stays as it was.
+func postOnlyChange(lang string, was, now bool) string {
+	if was == now {
+		return ""
+	}
+	yn := func(b bool) string {
+		if b {
+			return text.T(lang, "yes")
+		}
+		return text.T(lang, "no")
+	}
+	return text.F(lang, "amend.postOnly", yn(was), yn(now))
+}
+
 // validateLeg is the check every new order gets, alone or in a batch,
 // before anyone is asked anything.
 func validateLeg(instrument, side string, amount, price float64, tif string) *Error {
@@ -187,6 +257,9 @@ func validateLeg(instrument, side string, amount, price float64, tif string) *Er
 	}
 	if instrument == "" || strings.ContainsAny(instrument, " \t\n") {
 		return invalidArgument("instrument must be a venue instrument name")
+	}
+	if !venue.IsOption(instrument) {
+		return invalidArgument("%s is not an option; BOSSMCP only trades options (no futures or perpetuals)", instrument)
 	}
 	if tif != "" && !slices.Contains(venue.TimesInForce, tif) {
 		return invalidArgument("time_in_force must be one of %s", strings.Join(venue.TimesInForce, ", "))
@@ -208,7 +281,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 		InputSchema: schemaFor[venueIn](edits{"venue": venueEnum}),
 		Description: "Open option positions on the venue's default account."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in venueIn) (*sdk.CallToolResult, positionsOut, error) {
-			ss, err := t.open(accounts, in.Venue, false)
+			ss, err := t.open(accounts, in.Venue)
 			if err != nil {
 				return nil, positionsOut{}, err
 			}
@@ -223,7 +296,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 		InputSchema: schemaFor[venueIn](edits{"venue": venueEnum}),
 		Description: "Per-currency equity, balance, available funds and margin on the venue's default account."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in venueIn) (*sdk.CallToolResult, balancesOut, error) {
-			ss, err := t.open(accounts, in.Venue, false)
+			ss, err := t.open(accounts, in.Venue)
 			if err != nil {
 				return nil, balancesOut{}, err
 			}
@@ -249,7 +322,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			if in.Status != "" && in.Status != "open" {
 				return nil, ordersOut{}, invalidArgument("only status=open is supported")
 			}
-			ss, err := t.open(accounts, in.Venue, false)
+			ss, err := t.open(accounts, in.Venue)
 			if err != nil {
 				return nil, ordersOut{}, err
 			}
@@ -265,7 +338,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			"venue": venueEnum, "side": oneOf("buy", "sell"), "order_type": oneOf("limit"),
 			"time_in_force": oneOf(venue.TimesInForce...), "amount": positive, "price": positive,
 		}),
-		Description: "Place a limit order on the venue's default account. The user sees a preview and approves or rejects it in a desktop notification first; nothing is sent without approval. Prices and sizes are in the venue's units (Deribit options: coin, not USD)."},
+		Description: "Place a limit order on an option on the venue's default account. The user sees a preview and approves or rejects it in a desktop notification first; nothing is sent without approval. Sizes are in the underlying coin; prices in the market tools' price_unit (Deribit and OKX: coin, not USD; Bybit: USDC/USDT)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in placeIn) (*sdk.CallToolResult, orderOut, error) {
 			if in.OrderType != "" && in.OrderType != "limit" {
 				return nil, orderOut{}, invalidArgument("only limit orders are supported")
@@ -276,13 +349,19 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			if err := t.requirePass(ctx); err != nil {
 				return nil, orderOut{}, err
 			}
-			ss, err := t.open(accounts, in.Venue, true)
+			ss, err := t.open(accounts, in.Venue)
 			if err != nil {
 				return nil, orderOut{}, err
 			}
 			req := venue.OrderRequest{
 				Instrument: in.Instrument, Side: venue.Side(in.Side), Amount: in.Amount, Price: in.Price,
 				PostOnly: in.PostOnly, TimeInForce: in.TimeInForce,
+			}
+			if err := venue.CheckOrder(in.Venue, req); err != nil {
+				return nil, orderOut{}, invalidArgument("%s", err)
+			}
+			if err := precheck(ctx, ss, req); err != nil {
+				return nil, orderOut{}, err
 			}
 			pv := venue.BuildPreview(ctx, t.Quotes, ss.acc.Venue, ss.acc.Network, req, ss.client.PriceUnit(in.Instrument), time.Now())
 
@@ -293,10 +372,10 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			}
 			// The consent id on the order ties it, on the venue's own side,
 			// to its audit.log entry.
-			req.Label = "bossmcp-" + id
+			req.Label = venue.OrderLabel(id, 0)
 			o, err := ss.client.PlaceOrder(ctx, req)
 			if err != nil {
-				return nil, orderOut{}, venueErr(err)
+				return nil, orderOut{}, actionErr(err, checkPlaced(req.Label))
 			}
 			return nil, orderOut{Account: ss.account(), Order: o, Preview: &pv}, nil
 		})
@@ -308,7 +387,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			if in.OrderID == "" {
 				return nil, orderOut{}, invalidArgument("order_id is required")
 			}
-			ss, err := t.open(accounts, in.Venue, true)
+			ss, err := t.open(accounts, in.Venue)
 			if err != nil {
 				return nil, orderOut{}, err
 			}
@@ -327,7 +406,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			}
 			o, err := ss.client.CancelOrder(ctx, in.OrderID)
 			if err != nil {
-				return nil, orderOut{}, venueErr(err)
+				return nil, orderOut{}, actionErr(err, checkOrder(in.OrderID))
 			}
 			return nil, orderOut{Account: ss.account(), Order: o}, nil
 		})
@@ -342,7 +421,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			if (in.Amount != 0 && !validNumber(in.Amount)) || (in.Price != 0 && !validNumber(in.Price)) || (in.Amount == 0 && in.Price == 0) {
 				return nil, orderOut{}, invalidArgument("give a positive amount and/or price to change")
 			}
-			ss, err := t.open(accounts, in.Venue, true)
+			ss, err := t.open(accounts, in.Venue)
 			if err != nil {
 				return nil, orderOut{}, err
 			}
@@ -350,7 +429,13 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			if err != nil {
 				return nil, orderOut{}, venueErr(err)
 			}
-			amr := venue.AmendRequest{OrderID: cur.ID, Amount: cur.Amount, Price: cur.Price, PostOnly: in.PostOnly}
+			if err := requireOption(cur); err != nil {
+				return nil, orderOut{}, err
+			}
+			amr := venue.AmendRequest{OrderID: cur.ID, Amount: cur.Amount, Price: cur.Price, PostOnly: amendPostOnly(cur, in.PostOnly)}
+			if err := checkPostOnlyChange(ss.acc.Venue, cur, amr.PostOnly); err != nil {
+				return nil, orderOut{}, err
+			}
 			if in.Amount != 0 {
 				amr.Amount = in.Amount
 			}
@@ -359,11 +444,17 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			}
 			unit, lang := ss.client.PriceUnit(cur.Instrument), consent.Lang
 			next := venue.OrderRequest{Instrument: cur.Instrument, Side: venue.Side(cur.Side), Amount: amr.Amount, Price: amr.Price, PostOnly: amr.PostOnly}
+			if err := precheck(ctx, ss, next); err != nil {
+				return nil, orderOut{}, err
+			}
 			pv := venue.BuildPreview(ctx, t.Quotes, ss.acc.Venue, ss.acc.Network, next, unit, time.Now())
 			p := orderPrompt(lang, ss.acc, pv, next)
 			p.Title = text.F(lang, "amend.title", venueNames[ss.acc.Venue], networkLabel(lang, ss.acc.Network))
 			p.Body = text.F(lang, "amend.body", cur.ID, describeOrder(lang, cur, unit), fmtAmount(amr.Amount),
 				fmtPrice(amr.Price, unit), marketLine(lang, pv))
+			if c := postOnlyChange(lang, cur.PostOnly, amr.PostOnly); c != "" {
+				p.Body += "\n" + c
+			}
 			d, id := consent.Ask(ctx, p)
 			recordConsent(ctx, d, id)
 			if d != DecisionApproved {
@@ -371,7 +462,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			}
 			o, err := ss.client.AmendOrder(ctx, amr)
 			if err != nil {
-				return nil, orderOut{}, venueErr(err)
+				return nil, orderOut{}, actionErr(err, checkOrder(amr.OrderID))
 			}
 			return nil, orderOut{Account: ss.account(), Order: o, Preview: &pv}, nil
 		})

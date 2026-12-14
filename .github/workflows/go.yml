@@ -50,8 +50,11 @@ jobs:
       - run: CGO_ENABLED=0 go test ./...
       - run: go test -race ./...
 
-  # A tag vX.Y.Z publishes Linux binaries (Linux is the only supported
-  # desktop so far).
+  # A tag vX.Y.Z publishes the Linux binaries and an experimental Windows
+  # one (it compiles and its windows use WebView2, but it has no tray,
+  # notifications, autostart or socket peer check, and nobody has run it
+  # on Windows yet -- the release notes say so). macOS stays build-from-
+  # source until there is a signed app bundle.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: check
@@ -66,13 +69,35 @@ jobs:
       - name: Build
         run: |
           mkdir -p dist
-          for arch in amd64 arm64; do
-            GOOS=linux GOARCH=$arch CGO_ENABLED=0 go build -trimpath \
+          for t in linux/amd64 linux/arm64 windows/amd64; do
+            os=${t%/*} arch=${t#*/} ext=
+            [ "$os" = windows ] && ext=.exe
+            GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath \
               -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" \
-              -o dist/bossmcp-linux-$arch ./cmd/bossmcp
+              -o dist/bossmcp-$os-$arch$ext ./cmd/bossmcp
           done
           cd dist && sha256sum bossmcp-* > SHA256SUMS
+      - name: Notes
+        run: |
+          cat > notes.md <<EOF
+          BOSSMCP $GITHUB_REF_NAME
+
+          | File | Platform |
+          |---|---|
+          | \`bossmcp-linux-amd64\` | Linux x86-64 |
+          | \`bossmcp-linux-arm64\` | Linux ARM64 |
+          | \`bossmcp-windows-amd64.exe\` | Windows 10/11 x86-64 -- **experimental** |
+
+          Check the download against \`SHA256SUMS\`. Setup, accounts and
+          connecting your AI: see the [README](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md).
+
+          **Windows is experimental and untested.** There is no tray icon, no
+          desktop notifications (each order waits in a BOSSMCP window instead)
+          and no start at login. Try it with a testnet/demo account first.
+
+          macOS: build from source (README, Install).
+          EOF
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "BOSSMCP $GITHUB_REF_NAME" --notes-file README.md
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "BOSSMCP $GITHUB_REF_NAME" --notes-file notes.md

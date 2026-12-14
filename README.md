@@ -15,7 +15,7 @@ Your API keys never leave your machine. They live in the system keychain
 and never reach the AI, the logs or the network, except in the signed
 request to your own venue.
 
-> Linux and macOS. Orders go to options on **Deribit, OKX and Bybit**,
+> Linux and macOS; Windows is experimental (see below). Orders go to options on **Deribit, OKX and Bybit**,
 > on testnet or **mainnet (real money)** accounts: the account you set as
 > default decides, and every approval says which. Deribit's order path
 > has been tried on testnet; OKX's and Bybit's are tested only against
@@ -50,6 +50,22 @@ screen if you pick the "Alerts" style.
 The binary is pure Go (no cgo) and statically linked. It loads the system
 WebKit at run time and bundles none.
 
+## Requirements (Windows, experimental)
+
+- Windows 10 or 11, x86-64, with the **WebView2 runtime** (part of
+  Windows 11 and of current Windows 10; otherwise install it from
+  Microsoft). Accounts go to the **Windows Credential Manager**.
+- Not tried on a real Windows machine yet. Missing so far: the tray
+  icon, desktop notifications (every approval waits in a BOSSMCP window
+  instead), start at login, and the socket's check of which local
+  process connects (only `%APPDATA%\bossmcp`'s own permissions guard
+  it). Try it with a testnet/demo account first.
+- Without a tray, the **Accounts** window opens only on the very first
+  run. To open it again, quit BOSSMCP (Ctrl+C in its console), delete
+  `%APPDATA%\bossmcp\prefs.json` and start it again. Your accounts and
+  pass are kept; the language and approval-timeout preferences go back
+  to their defaults.
+
 ## Install
 
 Download `bossmcp-linux-amd64` (or `-arm64`) from the
@@ -60,6 +76,12 @@ Download `bossmcp-linux-amd64` (or `-arm64`) from the
 install -m 755 bossmcp-linux-amd64 ~/.local/bin/bossmcp
 bossmcp &
 ```
+
+On Windows (experimental), download `bossmcp-windows-amd64.exe`, check
+it with `Get-FileHash bossmcp-windows-amd64.exe` against `SHA256SUMS`,
+put it in a folder of yours (e.g. `%LOCALAPPDATA%\Programs\bossmcp\bossmcp.exe`)
+and run it; leave its console open while you use it. Point your AI client
+at that full path, with `bridge` as the argument.
 
 Or build from source, which needs Go and no C compiler:
 

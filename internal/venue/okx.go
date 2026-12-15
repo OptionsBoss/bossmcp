@@ -117,15 +117,15 @@ func (o *okx) call(ctx context.Context, method, path string, q url.Values, body 
 			SMsg  string `json:"sMsg"`
 		}
 		if json.Unmarshal(env.Data, &items) == nil && len(items) > 0 && items[0].SCode != "" && items[0].SCode != "0" {
-			return &Error{Venue: "okx", Code: items[0].SCode, Message: items[0].SMsg}
+			return answerError("okx", path, items[0].SCode, items[0].SMsg)
 		}
-		return &Error{Venue: "okx", Code: env.Code, Message: env.Msg}
+		return answerError("okx", path, env.Code, env.Msg)
 	}
 	if out == nil {
 		return nil
 	}
 	if err := json.Unmarshal(env.Data, out); err != nil {
-		return fmt.Errorf("okx %s: decoding result: %w", path, err)
+		return &UncertainError{Venue: "okx", Method: path, Err: fmt.Errorf("decoding result: %w", err)}
 	}
 	return nil
 }

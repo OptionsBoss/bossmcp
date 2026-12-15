@@ -121,3 +121,21 @@ func TestPreviewWithoutMarket(t *testing.T) {
 		t.Error("site down produced a market")
 	}
 }
+
+// What the order costs if it all fills at its limit. Buy 0.5 up to 0.0140:
+// 0.0140 x 100k x 0.5 = 700 + fee 15 = 715, against 665 at the ask. Sell 1
+// down to 0.0110: 1100 - 30 = 1070, against 1170. A resting order has one
+// price: 640 both ways.
+func TestPreviewWorstCaseAtLimit(t *testing.T) {
+	now := time.Now()
+	p := fixtureSource(now, 0.0120, 0.0130)
+	for _, c := range []struct {
+		side                        Side
+		amount, price, total, worst float64
+	}{{Buy, 0.5, 0.0140, 665, 715}, {Sell, 1, 0.0110, 1170, 1070}, {Buy, 0.5, 0.0125, 640, 640}} {
+		m := BuildPreview(context.Background(), p, "deribit", secrets.Mainnet, OrderRequest{Instrument: inst, Side: c.side, Amount: c.amount, Price: c.price}, "BTC", now).Market
+		if m == nil || !near(m.TotalUSD, c.total) || !near(m.WorstTotalUSD, c.worst) {
+			t.Errorf("%s at %v: %+v, want %v / %v", c.side, c.price, m, c.total, c.worst)
+		}
+	}
+}

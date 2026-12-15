@@ -108,13 +108,13 @@ func (b *bybit) call(ctx context.Context, method, path string, q url.Values, bod
 		return &UncertainError{Venue: "bybit", Method: path, Err: fmt.Errorf("HTTP %s, unreadable body", resp.Status)}
 	}
 	if env.RetCode != 0 {
-		return &Error{Venue: "bybit", Code: strconv.Itoa(env.RetCode), Message: env.RetMsg}
+		return answerError("bybit", path, strconv.Itoa(env.RetCode), env.RetMsg)
 	}
 	if out == nil {
 		return nil
 	}
 	if err := json.Unmarshal(env.Result, out); err != nil {
-		return fmt.Errorf("bybit %s: decoding result: %w", path, err)
+		return &UncertainError{Venue: "bybit", Method: path, Err: fmt.Errorf("decoding result: %w", err)}
 	}
 	return nil
 }

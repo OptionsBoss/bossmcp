@@ -26,11 +26,16 @@ type fakeClient struct {
 	amended   []venue.AmendRequest
 	current   venue.Order
 	err       error
+	// during, when set, runs while PlaceOrder is on its way to the venue.
+	during func(ctx context.Context)
 	// failOn makes PlaceOrder reject these instruments.
 	failOn map[string]error
 }
 
-func (f *fakeClient) PlaceOrder(_ context.Context, r venue.OrderRequest) (venue.Order, error) {
+func (f *fakeClient) PlaceOrder(ctx context.Context, r venue.OrderRequest) (venue.Order, error) {
+	if f.during != nil {
+		f.during(ctx)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -248,7 +253,7 @@ func TestOutcomeUnknown(t *testing.T) {
 
 	var out batchOut
 	call(t, f.cs, "venue_place_orders", batchArgs(legs("BTC-27JUN25-90000-C", "BTC-27JUN25-95000-C")), &out)
-	if out.Status != "none_sent" || out.Results[0].Error.Code != CodeOutcomeUnknown || !out.Results[1].Skipped ||
+	if out.Status != "unknown" || out.Results[0].Error.Code != CodeOutcomeUnknown || !out.Results[1].Skipped ||
 		!strings.Contains(out.Results[0].Error.Message, "n1 ") {
 		t.Fatalf("batch: %+v", out)
 	}
@@ -399,5 +404,41 @@ func TestVenueRulesRefusedBeforeConsent(t *testing.T) {
 	call(t, f.cs, "venue_amend_order", map[string]any{"venue": "bybit", "order_id": "77", "price": 1300}, &out)
 	if len(f.client.amended) != 1 || !f.client.amended[0].PostOnly {
 		t.Fatalf("amended = %+v", f.client.amended)
+	}
+}
+
+// Once approved, an order is seen through: the AI client giving up on the
+// call must not cut the venue request in half.
+func TestApprovedOrderOutlivesTheCall(t *testing.T) {
+	f := newTradingFixture(t, approve)
+	ctx, cancel := context.WithCancel(context.Background())
+	seen := make(chan error, 2)
+	f.client.during = func(c context.Context) {
+		cancel()
+		time.Sleep(100 * time.Millisecond)
+		seen <- c.Err()
+	}
+	f.cs.CallTool(ctx, &sdk.CallToolParams{Name: "venue_place_orders", Arguments: batchArgs(legs("BTC-27JUN25-90000-C", "BTC-27JUN25-95000-C"))})
+	for i := range 2 {
+		select {
+		case err := <-seen:
+			if err != nil {
+				t.Fatalf("order %d: the venue request was cancelled with the call: %v", i, err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("order %d was never sent", i)
+		}
+	}
+}
+
+// The name is shown in the prompt, so only the venues' own alphabet gets
+// there.
+func TestInstrumentNameAlphabet(t *testing.T) {
+	f := newTradingFixture(t, approve)
+	for _, name := range []string{"<b>BTC</b>-27JUN25-90000-C", "BTC-27JUN25-90000\u202e-C", "BTC-27JUN25-90000\u00a0x-C"} {
+		callInvalid(t, f.cs, "venue_place_order", map[string]any{"venue": "deribit", "instrument": name, "side": "buy", "amount": 1, "price": 0.01})
+	}
+	if len(f.notifier.asked) != 0 {
+		t.Fatal("a made-up instrument name reached the prompt")
 	}
 }

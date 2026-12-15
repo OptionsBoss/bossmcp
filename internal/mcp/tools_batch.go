@@ -84,7 +84,8 @@ type batchOut struct {
 	Account   accountOut `json:"account"`
 	ConsentID string     `json:"consent_id"`
 	// Status is complete (every action done), partial (some done, some
-	// not: the done ones stay done) or none_sent.
+	// not: the done ones stay done), none_sent, or unknown (none confirmed,
+	// but at least one may have gone in: outcome_unknown).
 	Status  string        `json:"status"`
 	Results []batchLegOut `json:"results"`
 }
@@ -146,10 +147,11 @@ func (b batchRun) run(ctx context.Context, p Prompt) (batchOut, error) {
 		return batchOut{}, decisionError(d)
 	}
 	out := batchOut{Account: b.ss.account(), ConsentID: id, Results: make([]batchLegOut, 0, b.n)}
+	ctx = approvedContext(ctx)
 	stopped := false
-	sent := 0
+	sent, unknown := 0, 0
 	for i := 0; i < b.n; i++ {
-		if stopped || ctx.Err() != nil {
+		if stopped {
 			out.Results = append(out.Results, batchLegOut{Index: i, Skipped: true})
 			continue
 		}
@@ -159,13 +161,20 @@ func (b batchRun) run(ctx context.Context, p Prompt) (batchOut, error) {
 		b.logLeg(i, id, r)
 		if r.OK {
 			sent++
-		} else if b.onError != onErrorContinue {
+			continue
+		}
+		if r.Error != nil && r.Error.Code == CodeOutcomeUnknown {
+			unknown++
+		}
+		if b.onError != onErrorContinue {
 			stopped = true
 		}
 	}
 	switch {
 	case sent == b.n:
 		out.Status = "complete"
+	case sent == 0 && unknown > 0:
+		out.Status = "unknown"
 	case sent == 0:
 		out.Status = "none_sent"
 	default:
@@ -454,7 +463,7 @@ func placeBatchPrompt(lang string, acc secrets.Account, pvs []venue.Preview, req
 // BOSS's book for every leg; without, it says why not rather than add up
 // part of it.
 func batchNetLine(lang string, pvs []venue.Preview) string {
-	var net, fees float64
+	var net, worst, fees float64
 	for _, pv := range pvs {
 		m := pv.Market
 		if m == nil {
@@ -462,13 +471,24 @@ func batchNetLine(lang string, pvs []venue.Preview) string {
 		}
 		if pv.Side == venue.Sell {
 			net += m.TotalUSD
+			worst += m.WorstTotalUSD
 		} else {
 			net -= m.TotalUSD
+			worst -= m.WorstTotalUSD
 		}
 		fees += m.FeeUSD
 	}
+	line := text.F(lang, "batch.net.credit", fmtUSD(net), fmtUSD(fees))
 	if net < 0 {
-		return text.F(lang, "batch.net.cost", fmtUSD(-net), fmtUSD(fees))
+		line = text.F(lang, "batch.net.cost", fmtUSD(-net), fmtUSD(fees))
 	}
-	return text.F(lang, "batch.net.credit", fmtUSD(net), fmtUSD(fees))
+	if worstDiffers(worst, net) {
+		// A credit can turn into a cost: each side is named, not signed.
+		if worst < 0 {
+			line += text.F(lang, "batch.net.worstCost", fmtUSD(-worst))
+		} else {
+			line += text.F(lang, "batch.net.worstCredit", fmtUSD(worst))
+		}
+	}
+	return line
 }

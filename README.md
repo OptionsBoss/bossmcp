@@ -465,12 +465,24 @@ through `hedge`.
   until you resume). Every tool, reads included, answers `paused`.
 - **History…** in the tray shows every tool call: what was asked, with
   what parameters, and what you decided. It's `audit.log`, append-only.
-  The AI cannot read it. Each order sent carries the label
+  No BOSSMCP tool shows it to the AI. Each order sent carries the label
   `bossmcp<consent id>` (a batch's legs add `n1`, `n2`…), which matches
   its history entry.
 - The AI talks to BOSSMCP over a Unix socket in a private directory, and
   the daemon checks with the kernel that every connection comes from your
   own user. BOSSMCP opens **no network port**.
+- **What BOSSMCP cannot protect you from.** The gate covers what the AI
+  does *through BOSSMCP*. An AI client that can also run commands on your
+  computer (Claude Code, for example) runs them as you, and so can do what
+  any program of yours can, such as asking the unlocked keychain for your
+  API keys. BOSSMCP only accepts an approval that comes from the
+  notification server itself, but it can't stop a program that already
+  acts as you. Don't let an AI run commands unattended on the machine
+  that holds your keys, and create venue keys **without withdrawal
+  permission**.
+- A preview's total assumes the best price on the book. When the limit
+  allows worse ones, the prompt also shows the total if everything filled
+  at the limit.
 - Price previews ask the BOSS site only for the venue and instrument
   name, never the side, size or account. Testnet orders don't ask the
   site at all, because BOSS's market data is mainnet's.

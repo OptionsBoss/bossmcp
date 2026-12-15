@@ -97,7 +97,8 @@ Rules:
 - A batch is not atomic: the orders go out one by one, in the order you
   give (put the legs that reduce margin or risk first). Read every entry
   of results. With on_error=stop (default) a venue rejection skips the
-  rest; status "partial" means some orders are live. Tell the user which,
+  rest; status "partial" means some orders are live, "unknown" that none is
+  confirmed but one may be. Tell the user which,
   and don't continue, retry or undo on your own.
 - Never retry an action the user rejected or let time out, unless they
   ask you to.

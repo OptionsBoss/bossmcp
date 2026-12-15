@@ -61,6 +61,11 @@ type Market struct {
 	// TotalUSD: paid for a buy (premium + fee), received for a sell
 	// (premium - fee).
 	TotalUSD float64 `json:"total_usd"`
+	// WorstTotalUSD is TotalUSD if the whole order filled at its limit
+	// instead of at the touch: what an order larger than the size there, or
+	// a book that moves before it arrives, can really cost. The same as
+	// TotalUSD for one that doesn't cross.
+	WorstTotalUSD float64 `json:"worst_total_usd"`
 }
 
 // staleAfter is how old a quote can be before the preview flags it. Live
@@ -123,12 +128,15 @@ func BuildPreview(ctx context.Context, src QuoteSource, venueName string, networ
 	}
 	// The venue's schedule as the site quotes it: min(rate x underlying,
 	// cap x premium) per contract.
-	m.FeeUSD = math.Min(q.FeeRate*q.Underlying, q.FeeCap*fillUSD) * r.Amount
-	if r.Side == Buy {
-		m.TotalUSD = m.PremiumUSD + m.FeeUSD
-	} else {
-		m.TotalUSD = m.PremiumUSD - m.FeeUSD
+	total := func(priceUSD float64) (fee, total float64) {
+		fee = math.Min(q.FeeRate*q.Underlying, q.FeeCap*priceUSD) * r.Amount
+		if r.Side == Buy {
+			return fee, priceUSD*r.Amount + fee
+		}
+		return fee, priceUSD*r.Amount - fee
 	}
+	m.FeeUSD, m.TotalUSD = total(fillUSD)
+	_, m.WorstTotalUSD = total(r.Price * usd)
 	pv.Market = m
 	return pv
 }

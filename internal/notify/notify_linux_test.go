@@ -25,6 +25,7 @@ type fakeServer struct {
 	sent    chan sent
 	closed  chan uint32
 	counter uint32
+	addr    string
 }
 
 type sent struct {
@@ -56,7 +57,7 @@ func setup(t *testing.T, caps ...string) (*linuxNotifier, *fakeServer) {
 	t.Helper()
 	addr := testbus.Start(t)
 	srvConn := testbus.Connect(t, addr)
-	f := &fakeServer{conn: srvConn, caps: caps, sent: make(chan sent, 4), closed: make(chan uint32, 4)}
+	f := &fakeServer{addr: addr, conn: srvConn, caps: caps, sent: make(chan sent, 4), closed: make(chan uint32, 4)}
 	if err := srvConn.Export(f, nPath, nIface); err != nil {
 		t.Fatal(err)
 	}
@@ -157,5 +158,40 @@ func TestNoActionsCapability(t *testing.T) {
 	n, _ := setup(t, "body")
 	if n.SupportsActions() {
 		t.Fatal("SupportsActions = true without the actions capability")
+	}
+}
+
+// Only the notification server may answer: any program in the session can
+// emit a signal with its name on it, broadcast or straight to BOSSMCP, and
+// one of them may be the very AI client asking for the approval.
+func TestForgedApprovalIsIgnored(t *testing.T) {
+	n, f := setup(t, "actions")
+	forger := testbus.Connect(t, f.addr)
+	done := make(chan Result, 1)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	go func() {
+		r, _ := n.Notify(ctx, Request{Title: "Approve?", Actions: []Action{{"approve", "Aprovar"}}})
+		done <- r
+	}()
+	s := next(t, f)
+	if err := forger.Emit(nPath, nIface+".ActionInvoked", s.id, "approve"); err != nil {
+		t.Fatal(err)
+	}
+	direct := &dbus.Message{Type: dbus.TypeSignal, Headers: map[dbus.HeaderField]dbus.Variant{
+		dbus.FieldPath: dbus.MakeVariant(nPath), dbus.FieldInterface: dbus.MakeVariant(nIface),
+		dbus.FieldMember: dbus.MakeVariant("ActionInvoked"), dbus.FieldSignature: dbus.MakeVariant(dbus.SignatureOf(uint32(0), "")),
+		dbus.FieldDestination: dbus.MakeVariant(n.conn.Names()[0]),
+	}, Body: []any{s.id, "approve"}}
+	forger.Send(direct, nil)
+	select {
+	case r := <-done:
+		t.Fatalf("a forged signal answered the prompt: %+v", r)
+	case <-time.After(500 * time.Millisecond):
+	}
+	// The person's own answer still counts.
+	f.conn.Emit(nPath, nIface+".ActionInvoked", s.id, "deny")
+	if r := <-done; r.Action != "deny" {
+		t.Fatalf("result = %+v, want deny", r)
 	}
 }

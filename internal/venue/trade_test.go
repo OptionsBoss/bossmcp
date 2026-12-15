@@ -348,3 +348,19 @@ func TestVenueRulesBeforeConsent(t *testing.T) {
 		}
 	}
 }
+
+// Some error codes are a venue saying it doesn't know either: they must
+// not read as a rejection, or the AI would be told nothing changed and
+// place the order twice. Any other code still is one.
+func TestAmbiguousCodesAreUncertain(t *testing.T) {
+	for _, c := range []struct {
+		venue, code string
+		uncertain   bool
+	}{{"okx", "50004", true}, {"okx", "51149", true}, {"okx", "51008", false}, {"bybit", "10000", true}, {"bybit", "110007", false}, {"deribit", "11094", true}, {"deribit", "10009", false}} {
+		err := answerError(c.venue, "order", c.code, "x")
+		var ue *UncertainError
+		if errors.As(err, &ue) != c.uncertain {
+			t.Errorf("%s %s: %v, uncertain want %v", c.venue, c.code, err, c.uncertain)
+		}
+	}
+}

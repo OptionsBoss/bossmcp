@@ -5,6 +5,7 @@ package notify
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 
@@ -12,13 +13,25 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
+const (
+	busName = "org.freedesktop.Notifications"
+	busPath = dbus.ObjectPath("/org/freedesktop/Notifications")
+)
+
 type linuxNotifier struct {
 	conn    *dbus.Conn
-	n       notify.Notifier
 	actions bool
+	signals chan *dbus.Signal
 
 	mu      sync.Mutex
-	waiting map[uint32]chan Result
+	waiting map[uint32]waiter
+}
+
+// waiter is one notification on screen: where its answer goes, and the bus
+// connection of the server showing it, the only one whose answer counts.
+type waiter struct {
+	ch     chan Result
+	server string
 }
 
 // New connects to the session bus's notification server.
@@ -38,42 +51,68 @@ func New() (Notifier, error) {
 // newOnConn takes the connection as a parameter so tests can run against a
 // private bus with a fake notification server.
 func newOnConn(conn *dbus.Conn) (*linuxNotifier, error) {
-	ln := &linuxNotifier{conn: conn, waiting: map[uint32]chan Result{}}
-	n, err := notify.New(conn,
-		notify.WithOnAction(func(s *notify.ActionInvokedSignal) {
-			ln.deliver(s.ID, Result{Outcome: ActionInvoked, Action: s.ActionKey})
-		}),
-		notify.WithOnClosed(func(s *notify.NotificationClosedSignal) {
-			out := Expired
-			if s.Reason == notify.ReasonDismissedByUser {
-				out = Dismissed
-			}
-			ln.deliver(s.ID, Result{Outcome: out})
-		}),
-	)
+	ln := &linuxNotifier{conn: conn, waiting: map[uint32]waiter{}, signals: make(chan *dbus.Signal, 16)}
+	caps, err := notify.GetCapabilities(conn)
 	if err != nil {
-		return nil, fmt.Errorf("notify: %w", err)
-	}
-	ln.n = n
-	caps, err := n.GetCapabilities()
-	if err != nil {
-		n.Close()
 		return nil, fmt.Errorf("notify: no notification server: %w", err)
 	}
 	ln.actions = slices.Contains(caps, "actions")
+	if err := conn.AddMatchSignal(dbus.WithMatchObjectPath(busPath), dbus.WithMatchInterface(busName)); err != nil {
+		return nil, fmt.Errorf("notify: listening for answers: %w", err)
+	}
+	conn.Signal(ln.signals)
+	go func() {
+		// Closed with the connection.
+		for s := range ln.signals {
+			ln.handle(s)
+		}
+	}()
 	return ln, nil
 }
 
-// deliver hands a signal to whoever is waiting on that notification. The
-// spec sends ActionInvoked and then NotificationClosed for the same click;
-// only the first one counts, the buffered channel and delete drop the rest.
-func (ln *linuxNotifier) deliver(id uint32, r Result) {
+// handle reads the server's two signals. The notify library has a loop for
+// this, but it hands over the signal without its sender, and any program
+// in the session can emit an ActionInvoked "approve" -- an AI client with a
+// shell could approve its own order. The bus daemon fills the sender in,
+// so it can't be forged.
+func (ln *linuxNotifier) handle(s *dbus.Signal) {
+	if s == nil || s.Path != busPath || len(s.Body) < 2 {
+		return
+	}
+	id, ok := s.Body[0].(uint32)
+	if !ok {
+		return
+	}
+	switch s.Name {
+	case busName + ".ActionInvoked":
+		if key, ok := s.Body[1].(string); ok {
+			ln.deliver(s.Sender, id, Result{Outcome: ActionInvoked, Action: key})
+		}
+	case busName + ".NotificationClosed":
+		out := Expired
+		if reason, _ := s.Body[1].(uint32); notify.Reason(reason) == notify.ReasonDismissedByUser {
+			out = Dismissed
+		}
+		ln.deliver(s.Sender, id, Result{Outcome: out})
+	}
+}
+
+// deliver hands a signal to whoever is waiting on that notification, if it
+// came from the server showing it. The spec sends ActionInvoked and then
+// NotificationClosed for the same click; only the first one counts, the
+// buffered channel and delete drop the rest.
+func (ln *linuxNotifier) deliver(sender string, id uint32, r Result) {
 	ln.mu.Lock()
-	ch, ok := ln.waiting[id]
+	w, ok := ln.waiting[id]
+	if ok && w.server != sender {
+		ln.mu.Unlock()
+		slog.Warn("ignored a notification answer that didn't come from the notification server", "sender", sender, "id", id)
+		return
+	}
 	delete(ln.waiting, id)
 	ln.mu.Unlock()
 	if ok {
-		ch <- r
+		w.ch <- r
 	}
 }
 
@@ -92,9 +131,13 @@ func (ln *linuxNotifier) Notify(ctx context.Context, req Request) (Result, error
 	// between the server assigning the id and us listening for it.
 	ch := make(chan Result, 1)
 	ln.mu.Lock()
-	id, err := ln.n.SendNotification(note)
+	id, err := notify.SendNotification(ln.conn, note)
 	if err == nil {
-		ln.waiting[id] = ch
+		// Asked after sending: the send may be what starts the server.
+		var server string
+		if err = ln.conn.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, busName).Store(&server); err == nil {
+			ln.waiting[id] = waiter{ch: ch, server: server}
+		}
 	}
 	ln.mu.Unlock()
 	if err != nil {
@@ -114,7 +157,7 @@ func (ln *linuxNotifier) Notify(ctx context.Context, req Request) (Result, error
 }
 
 func (ln *linuxNotifier) withdraw(id uint32) {
-	call := ln.conn.Object("org.freedesktop.Notifications", "/org/freedesktop/Notifications").
+	call := ln.conn.Object(busName, busPath).
 		Go("org.freedesktop.Notifications.CloseNotification", 0, nil, id)
 	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
 	defer cancel()
@@ -125,6 +168,5 @@ func (ln *linuxNotifier) withdraw(id uint32) {
 }
 
 func (ln *linuxNotifier) Close() error {
-	ln.n.Close()
 	return ln.conn.Close()
 }

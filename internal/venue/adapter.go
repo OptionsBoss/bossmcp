@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -280,8 +281,29 @@ type UncertainError struct {
 	Err    error
 }
 
+// ambiguous are the error codes with which a venue answers without knowing
+// what became of the request. OKX says so of 50004 and 51149 ("does not
+// mean that the request was successful or failed"); the others are each
+// venue's "system error" or "server timeout", which promise nothing
+// either. Reading one as a rejection would tell the AI nothing changed,
+// and it would place the order again.
+var ambiguous = map[string][]string{
+	"okx":     {"50004", "50026", "51149"},
+	"bybit":   {"10000", "10016"},
+	"deribit": {"11094"},
+}
+
+// answerError is the error for a venue's own error answer.
+func answerError(venueName, method, code, message string) error {
+	e := &Error{Venue: venueName, Code: code, Message: message}
+	if slices.Contains(ambiguous[venueName], code) {
+		return &UncertainError{Venue: venueName, Method: method, Err: e}
+	}
+	return e
+}
+
 func (e *UncertainError) Error() string {
-	return fmt.Sprintf("%s %s: no answer from the venue, so the request may or may not have been carried out: %v", e.Venue, e.Method, e.Err)
+	return fmt.Sprintf("%s %s: no clear answer from the venue, so the request may or may not have been carried out: %v", e.Venue, e.Method, e.Err)
 }
 
 func (e *UncertainError) Unwrap() error { return e.Err }

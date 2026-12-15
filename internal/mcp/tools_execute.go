@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -181,6 +182,12 @@ func actionErr(err error, check string) error {
 	return venueErr(err)
 }
 
+// approvedContext is ctx past the point of no return: the AI client going
+// away mid-request would cut the connection with the order on its way,
+// leaving nobody knowing whether it went in. The venue clients' own
+// timeouts still bound the call.
+func approvedContext(ctx context.Context) context.Context { return context.WithoutCancel(ctx) }
+
 func checkPlaced(label string) string {
 	return fmt.Sprintf("Before anything else, look for label %s in venue_list_orders (still open) and venue_get_trades (filled), and tell the user what you find; don't place it again unless they ask.", label)
 }
@@ -255,7 +262,7 @@ func validateLeg(instrument, side string, amount, price float64, tif string) *Er
 	if !validNumber(amount) || !validNumber(price) {
 		return invalidArgument("amount and price must be positive numbers")
 	}
-	if instrument == "" || strings.ContainsAny(instrument, " \t\n") {
+	if !instrumentName.MatchString(instrument) {
 		return invalidArgument("instrument must be a venue instrument name")
 	}
 	if !venue.IsOption(instrument) {
@@ -266,6 +273,11 @@ func validateLeg(instrument, side string, amount, price float64, tif string) *Er
 	}
 	return nil
 }
+
+// instrumentName is every character the venues' option names use. The name
+// goes into the consent prompt, where some notification servers read
+// markup, so nothing else gets that far.
+var instrumentName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
 
 func validNumber(f float64) bool { return f > 0 && !math.IsInf(f, 0) && !math.IsNaN(f) }
 
@@ -373,6 +385,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			// The consent id on the order ties it, on the venue's own side,
 			// to its audit.log entry.
 			req.Label = venue.OrderLabel(id, 0)
+			ctx = approvedContext(ctx)
 			o, err := ss.client.PlaceOrder(ctx, req)
 			if err != nil {
 				return nil, orderOut{}, actionErr(err, checkPlaced(req.Label))
@@ -404,6 +417,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			if d != DecisionApproved {
 				return nil, orderOut{}, decisionError(d)
 			}
+			ctx = approvedContext(ctx)
 			o, err := ss.client.CancelOrder(ctx, in.OrderID)
 			if err != nil {
 				return nil, orderOut{}, actionErr(err, checkOrder(in.OrderID))
@@ -460,6 +474,7 @@ func addVenueTools(s *sdk.Server, accounts *secrets.Store, consent *Consent, t *
 			if d != DecisionApproved {
 				return nil, orderOut{}, decisionError(d)
 			}
+			ctx = approvedContext(ctx)
 			o, err := ss.client.AmendOrder(ctx, amr)
 			if err != nil {
 				return nil, orderOut{}, actionErr(err, checkOrder(amr.OrderID))
@@ -522,12 +537,19 @@ func marketLine(lang string, pv venue.Preview) string {
 	s := text.F(lang, key, fmtUSD(m.TotalUSD), fmtUSD(m.PremiumUSD), fmtUSD(m.FeeUSD))
 	if m.Crosses {
 		s += text.T(lang, "market.crosses")
+		if worstDiffers(m.WorstTotalUSD, m.TotalUSD) {
+			s += text.F(lang, "market.worst", fmtUSD(m.WorstTotalUSD))
+		}
 	}
 	if m.Stale {
 		s += text.T(lang, "market.stale")
 	}
 	return s
 }
+
+// worstDiffers reports whether filling at the limit is worth a line of its
+// own: not when it would print the same amount.
+func worstDiffers(worst, expected float64) bool { return fmtUSD(worst) != fmtUSD(expected) }
 
 func previewUnavailable(lang string, pv venue.Preview) string {
 	switch {

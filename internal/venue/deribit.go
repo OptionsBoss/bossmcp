@@ -92,13 +92,13 @@ func (d *deribit) rpc(ctx context.Context, method string, params any, out any, a
 		return &UncertainError{Venue: "deribit", Method: method, Err: fmt.Errorf("HTTP %s, unreadable body", resp.Status)}
 	}
 	if env.Error != nil {
-		return &Error{Venue: "deribit", Code: strconv.Itoa(env.Error.Code), Message: env.Error.Message}
+		return answerError("deribit", method, strconv.Itoa(env.Error.Code), env.Error.Message)
 	}
 	if out == nil {
 		return nil
 	}
 	if err := json.Unmarshal(env.Result, out); err != nil {
-		return fmt.Errorf("deribit %s: decoding result: %w", method, err)
+		return &UncertainError{Venue: "deribit", Method: method, Err: fmt.Errorf("decoding result: %w", err)}
 	}
 	return nil
 }

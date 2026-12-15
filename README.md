@@ -11,6 +11,9 @@ venue accounts. It gives the AI two things:
   something waits for you to click "Approve"** on a desktop notification
   (Linux) or a BOSSMCP window (macOS), showing a preview first. Without that click, nothing happens.
 
+See what you can ask it, with examples, at
+[trumae.tech/mcp](https://trumae.tech/mcp).
+
 Your API keys never leave your machine. They live in the system keychain
 and never reach the AI, the logs or the network, except in the signed
 request to your own venue.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -53,7 +54,25 @@ func OpenAudit(path string) (*Audit, error) {
 
 func (a *Audit) Close() error { return a.f.Close() }
 
+// maxAuditParams bounds what one call leaves in the log: the input is the
+// AI's to write, and no real call comes near it.
+const maxAuditParams = 64 << 10
+
 func (a *Audit) log(e AuditEntry) error {
+	if len(e.Params) > maxAuditParams {
+		// Still JSON, and still the call's venue, which the history filters by.
+		var p struct {
+			Venue string `json:"venue,omitempty"`
+		}
+		json.Unmarshal(e.Params, &p)
+		if len(p.Venue) > 32 {
+			p.Venue = ""
+		}
+		e.Params, _ = json.Marshal(map[string]any{"venue": p.Venue, "omitted_bytes": len(e.Params)})
+	}
+	if len(e.Reason) > maxAuditParams {
+		e.Reason = strings.ToValidUTF8(e.Reason[:maxAuditParams], "")
+	}
 	b, err := json.Marshal(e)
 	if err != nil {
 		return err

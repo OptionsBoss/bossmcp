@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"slices"
 	"time"
@@ -29,26 +30,49 @@ func ReadAudit(path string, f AuditFilter, limit int) (entries []AuditEntry, tru
 		return nil, false, err
 	}
 	defer fh.Close()
-	sc := bufio.NewScanner(fh)
-	sc.Buffer(make([]byte, 64<<10), 4<<20)
-	for sc.Scan() {
+	r := bufio.NewReaderSize(fh, 64<<10)
+	for {
+		line, tooLong, err := readLine(r, maxAuditLine)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return nil, false, err
+		}
 		var e AuditEntry
 		// A line that doesn't parse (a crash mid-write before O_APPEND's
 		// single write, a hand edit) is skipped rather than hiding the
 		// rest of the history.
-		if json.Unmarshal(sc.Bytes(), &e) != nil || !f.match(e) {
-			continue
+		if !tooLong && json.Unmarshal(line, &e) == nil && f.match(e) {
+			entries = append(entries, e)
 		}
-		entries = append(entries, e)
-	}
-	if err := sc.Err(); err != nil {
-		return nil, false, err
+		if err != nil {
+			break
+		}
 	}
 	slices.Reverse(entries)
 	if limit > 0 && len(entries) > limit {
 		return entries[:limit], true, nil
 	}
 	return entries, false, nil
+}
+
+// maxAuditLine is the longest line ReadAudit takes in. log never writes
+// one near it (maxAuditParams); a log from before that limit may hold one,
+// and it must not hide every other entry.
+const maxAuditLine = 4 << 20
+
+// readLine reads one line, dropping what goes past max (tooLong). err is
+// io.EOF on the last one.
+func readLine(r *bufio.Reader, max int) (line []byte, tooLong bool, err error) {
+	for {
+		part, err := r.ReadSlice('\n')
+		if tooLong = tooLong || len(line)+len(part) > max; tooLong {
+			line = nil
+		} else {
+			line = append(line, part...)
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return line, tooLong, err
+		}
+	}
 }
 
 func (f AuditFilter) match(e AuditEntry) bool {
